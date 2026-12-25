@@ -1,0 +1,5 @@
+{
+    "chat.agent.maxRequests": 9999,
+    "chat.editor.preferCopilotHarness": true,
+    "chat.defaultToCopilotHarness": true
+}

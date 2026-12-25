@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Student dashboard · AttendEase{% endblock %}
+{% block content %}
+{% include "partials/page_header.html" with page_eyebrow="Student workspace" page_title="Your attendance" page_subtitle="A quick view of your classes, attendance, and next steps." %}
+<section class="row g-3 g-xl-4 mb-4" aria-label="Attendance summary">
+  <div class="col-12 col-md-6 col-xl-3"><article class="summary-card"><span class="summary-icon icon-blue"><i class="bi bi-percent" aria-hidden="true"></i></span><div><p>Overall attendance</p><strong>{% if attendance_percentage %}{{ attendance_percentage }}%{% elif attendance_percentage == 0 %}0%{% else %}—{% endif %}</strong><small>{{ attendance_attended|default:"0" }} of {{ attendance_total|default:"0" }} classes attended</small></div></article></div>
+  <div class="col-12 col-md-6 col-xl-3"><article class="summary-card"><span class="summary-icon icon-green"><i class="bi bi-journal-check" aria-hidden="true"></i></span><div><p>Enrolled courses</p><strong>{{ courses_count|default:"0" }}</strong><small>Current term</small></div></article></div>
+  <div class="col-12 col-md-6 col-xl-3"><article class="summary-card"><span class="summary-icon icon-amber"><i class="bi bi-calendar-event" aria-hidden="true"></i></span><div><p>Classes today</p><strong>{{ today_classes|length|default:"0" }}</strong><small>On your timetable</small></div></article></div>
+  <div class="col-12 col-md-6 col-xl-3"><article class="summary-card"><span class="summary-icon icon-red"><i class="bi bi-exclamation-circle" aria-hidden="true"></i></span><div><p>Needs attention</p><strong>{{ low_attendance_courses|length|default:"0" }}</strong><small>Courses below your alert threshold</small></div></article></div>
+</section>
+<section class="panel-card mb-4" aria-labelledby="attendance-chart-title">
+  <div class="panel-heading"><div><p class="eyebrow">Your progress</p><h2 id="attendance-chart-title" class="h5 mb-0">Attendance at a glance</h2></div></div>
+  <div class="row align-items-center g-3">
+    <div class="col-12 col-md-5 col-lg-4"><canvas id="student-attendance-chart" role="img" aria-label="Attendance overview chart"></canvas></div>
+    <div class="col"><p class="mb-1"><strong>{{ attendance_percentage|default:"0" }}%</strong> attendance</p><p class="text-secondary mb-0">{{ attendance_attended|default:"0" }} attended out of {{ attendance_total|default:"0" }} recorded sessions. Excused sessions are excluded from the percentage.</p></div>
+  </div>
+</section>
+<div class="row g-4">
+  <section class="col-12 col-xl-8" aria-labelledby="today-title">
+    <div class="panel-card h-100">
+      <div class="panel-heading"><div><p class="eyebrow">Your schedule</p><h2 id="today-title" class="h5 mb-0">Today's classes</h2></div><a class="btn btn-sm btn-outline-primary" href="{% url 'attendance_history' %}">Attendance history</a></div>
+      {% if today_classes %}
+        <div class="table-responsive"><table class="table align-middle data-table mb-0"><caption class="visually-hidden">Today's class timetable</caption><thead><tr><th scope="col">Time</th><th scope="col">Course</th><th scope="col">Room</th><th scope="col">Status</th></tr></thead><tbody>
+          {% for item in today_classes %}<tr><td class="text-nowrap">{{ item.start_time|default:"—" }}{% if item.end_time %}–{{ item.end_time }}{% endif %}</td><th scope="row"><strong>{{ item.course_name|default:"Course" }}</strong><small class="d-block text-secondary">{{ item.teacher_name|default:"Instructor" }}</small></th><td>{{ item.room|default:"—" }}</td><td><span class="badge text-bg-{{ item.status_class|default:'secondary' }}">{{ item.status_label|default:"Scheduled" }}</span></td></tr>{% endfor %}
+        </tbody></table></div>
+      {% else %}{% include "partials/empty_state.html" with empty_title="No classes scheduled today" empty_text="Your timetable is clear for now. Check back when your schedule is updated." %}{% endif %}
+    </div>
+  </section>
+  <aside class="col-12 col-xl-4">
+    <section class="panel-card mb-4" aria-labelledby="alerts-title">
+      <div class="panel-heading"><div><p class="eyebrow">Stay informed</p><h2 id="alerts-title" class="h5 mb-0">Attendance alerts</h2></div></div>
+      {% if low_attendance_courses %}
+        <ul class="list-unstyled mb-0 alert-list">{% for course in low_attendance_courses %}<li><span class="status-dot status-dot-warning" aria-hidden="true"></span><div><strong>{{ course.name|default:"Course" }}</strong><p>{{ course.percentage|default:"—" }}% attendance · {{ course.message|default:"Review your attendance and plan your next classes." }}</p></div></li>{% endfor %}</ul>
+      {% else %}<p class="text-secondary mb-0">No attendance alerts right now. Keep up your good work.</p>{% endif %}
+    </section>
+    <section class="panel-card" aria-labelledby="quick-actions-title">
+      <div class="panel-heading"><div><p class="eyebrow">Quick links</p><h2 id="quick-actions-title" class="h5 mb-0">What do you need?</h2></div></div>
+      <div class="d-grid gap-2"><a class="btn btn-outline-primary text-start" href="{% url 'leave_create' %}"><i class="bi bi-calendar-plus me-2" aria-hidden="true"></i>Request leave</a><a class="btn btn-outline-primary text-start" href="{% url 'correction_create' %}"><i class="bi bi-pencil-square me-2" aria-hidden="true"></i>Request an attendance correction</a><a class="btn btn-outline-primary text-start" href="{% url 'report_list' %}"><i class="bi bi-file-earmark-bar-graph me-2" aria-hidden="true"></i>Attendance reports</a></div>
+    </section>
+  </aside>
+</div>
+<section class="panel-card mt-4" aria-labelledby="history-title">
+  <div class="panel-heading"><div><p class="eyebrow">Recent activity</p><h2 id="history-title" class="h5 mb-0">Recent attendance</h2></div><a class="btn btn-sm btn-outline-primary" href="{% url 'attendance_history' %}">View all</a></div>
+  {% if recent_attendance %}
+    <div class="table-responsive"><table class="table align-middle data-table mb-0"><caption class="visually-hidden">Recent attendance records</caption><thead><tr><th scope="col">Date</th><th scope="col">Course</th><th scope="col">Session</th><th scope="col">Attendance</th><th scope="col">Correction</th></tr></thead><tbody>{% for record in recent_attendance %}<tr><td>{{ record.submitted_at|date:"j M Y"|default:"—" }}</td><th scope="row">{{ record.session.course.subject.name|default:"Course" }}</th><td>{{ record.session|default:"Class" }}</td><td><span class="badge text-bg-{{ record.status_class|default:'secondary' }}">{{ record.get_status_display|default:record.status|default:"Pending" }}</span></td><td>{{ record.correction_status|default:"—" }}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}{% include "partials/empty_state.html" with empty_title="No attendance records yet" empty_text="Your recorded classes will show up here." %}{% endif %}
+</section>
+<section class="panel-card mt-4" aria-labelledby="assistant-title">
+  <div class="panel-heading"><div><p class="eyebrow">Optional, advisory support</p><h2 id="assistant-title" class="h5 mb-0">Attendance assistant</h2></div></div>
+  <p class="text-secondary">Get a short explanation of your aggregate attendance metrics. This assistant does not make decisions.</p>
+  <form method="post" action="{% url 'assistant_summary' %}" data-assistant-form>
+    {% csrf_token %}
+    <button class="btn btn-outline-primary" type="submit"><i class="bi bi-chat-square-text me-2" aria-hidden="true"></i>Explain my attendance</button>
+  </form>
+  <p class="small mt-3 mb-0" data-assistant-result aria-live="polite"></p>
+</section>
+{% endblock %}
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const canvas = document.getElementById("student-attendance-chart");
+  if (!canvas || typeof Chart === "undefined") return;
+  const attended = Number("{{ attendance_attended|default:'0' }}");
+  const total = Number("{{ attendance_total|default:'0' }}");
+  new Chart(canvas, {
+    type: "doughnut",
+    data: { labels: ["Attended", "Other recorded outcomes"], datasets: [{ data: [attended, Math.max(total - attended, 0)], backgroundColor: ["#198754", "#dbe3ec"], borderWidth: 0 }] },
+    options: { cutout: "72%", plugins: { legend: { position: "bottom" } } }
+  });
+});
+</script>
+{% endblock %}

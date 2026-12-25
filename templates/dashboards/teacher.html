@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Teacher dashboard · AttendEase{% endblock %}
+{% block content %}
+{% include "partials/page_header.html" with page_eyebrow="Teacher workspace" page_title="Class overview" page_subtitle="Manage today's sessions and follow up on class attendance." %}
+<section class="row g-3 g-xl-4 mb-4" aria-label="Teaching summary">
+  <div class="col-12 col-md-4"><article class="summary-card"><span class="summary-icon icon-blue"><i class="bi bi-book" aria-hidden="true"></i></span><div><p>Assigned courses</p><strong>{{ courses_count|default:"0" }}</strong><small>In your teaching schedule</small></div></article></div>
+  <div class="col-12 col-md-4"><article class="summary-card"><span class="summary-icon icon-green"><i class="bi bi-calendar-check" aria-hidden="true"></i></span><div><p>Sessions today</p><strong>{{ today_sessions|length|default:"0" }}</strong><small>Scheduled for today</small></div></article></div>
+  <div class="col-12 col-md-4"><article class="summary-card"><span class="summary-icon icon-amber"><i class="bi bi-clipboard2-pulse" aria-hidden="true"></i></span><div><p>Requests to review</p><strong>{{ pending_corrections|length|default:"0" }}</strong><small>Attendance corrections</small></div></article></div>
+</section>
+<section class="panel-card mb-4" aria-labelledby="sessions-title">
+  <div class="panel-heading"><div><p class="eyebrow">Your timetable</p><h2 id="sessions-title" class="h5 mb-0">Today's sessions</h2></div><a class="btn btn-primary btn-sm" href="{% url 'attendance_session_create' %}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Start a session</a></div>
+  {% if today_sessions %}
+    <div class="table-responsive"><table class="table align-middle data-table mb-0"><caption class="visually-hidden">Today's teaching sessions</caption><thead><tr><th scope="col">Time</th><th scope="col">Course</th><th scope="col">Room</th><th scope="col">Attendance</th><th scope="col">Session</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>{% for item in today_sessions %}<tr><td>{{ item.started_at|date:"g:i a"|default:"—" }}</td><th scope="row">{{ item.course_name|default:"Course" }}</th><td>{{ item.room|default:"—" }}</td><td>{{ item.present_count|default:"0" }} / {{ item.student_count|default:"0" }}</td><td><span class="badge text-bg-{{ item.status_class|default:'secondary' }}">{{ item.status_label|default:"Scheduled" }}</span></td><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{% url 'attendance_session_detail' item.pk %}">Open <span class="visually-hidden">{{ item.course_name|default:"session" }}</span></a></td></tr>{% endfor %}</tbody></table></div>
+  {% else %}{% include "partials/empty_state.html" with empty_title="No sessions on your timetable" empty_text="Create a session when you're ready to take attendance." %}{% endif %}
+</section>
+<div class="row g-4">
+  <section class="col-12 col-xl-7">
+    <div class="panel-card h-100"><div class="panel-heading"><div><p class="eyebrow">Follow up</p><h2 class="h5 mb-0">Correction requests</h2></div><a class="btn btn-sm btn-outline-primary" href="{% url 'correction_list' %}">Review all</a></div>
+      {% if pending_corrections %}<div class="list-group list-group-flush">{% for request in pending_corrections %}<a class="list-group-item list-group-item-action px-0" href="{% url 'correction_list' %}"><div class="d-flex justify-content-between gap-3"><div><strong>{{ request.student_name|default:"Student" }}</strong><p class="small text-secondary mb-0">{{ request.course_name|default:"Course" }} · {{ request.date|date:"j M Y"|default:"Date pending" }}</p></div><span class="badge text-bg-warning align-self-start">Needs review</span></div></a>{% endfor %}</div>{% else %}<p class="text-secondary mb-0">No attendance corrections need your attention.</p>{% endif %}
+    </div>
+  </section>
+  <section class="col-12 col-xl-5">
+    <div class="panel-card h-100"><div class="panel-heading"><div><p class="eyebrow">Course insight</p><h2 class="h5 mb-0">Class attendance</h2></div><a href="{% url 'report_list' %}" class="small">Reports</a></div>
+      {% if course_metrics %}<canvas id="teacher-attendance-chart" class="mb-3" role="img" aria-label="Average attendance by course chart"></canvas><div class="metric-list">{% for metric in course_metrics %}<div class="metric-row" data-course-metric data-label="{{ metric.course_name }}" data-value="{{ metric.percentage }}"><div class="d-flex justify-content-between gap-2"><strong>{{ metric.course_name|default:"Course" }}</strong><span>{{ metric.percentage|default:"0" }}%</span></div><div class="progress" role="progressbar" aria-label="{{ metric.course_name|default:'Course' }} attendance" aria-valuenow="{{ metric.percentage|default:'0' }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-primary" style="width: {{ metric.percentage|default:'0' }}%"></div></div></div>{% endfor %}</div>{% else %}<p class="text-secondary mb-0">Course attendance summaries will appear as records are added.</p>{% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const canvas = document.getElementById("teacher-attendance-chart");
+  if (!canvas || typeof Chart === "undefined") return;
+  const metrics = Array.from(document.querySelectorAll("[data-course-metric]"));
+  new Chart(canvas, {
+    type: "bar",
+    data: {
+      labels: metrics.map((item) => item.dataset.label),
+      datasets: [{ label: "Attendance percentage", data: metrics.map((item) => Number(item.dataset.value)), backgroundColor: "#2c7be5", borderRadius: 6 }]
+    },
+    options: { scales: { y: { min: 0, max: 100, ticks: { callback: (value) => `${value}%` } } }, plugins: { legend: { display: false } } }
+  });
+});
+</script>
+{% endblock %}

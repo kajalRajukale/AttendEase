@@ -1,0 +1,8 @@
+<div class="page-header">
+  <div>
+    {% if page_eyebrow %}<p class="eyebrow mb-2">{{ page_eyebrow }}</p>{% endif %}
+    <h1 class="page-title">{{ page_title|default:"Overview" }}</h1>
+    {% if page_subtitle %}<p class="page-subtitle mb-0">{{ page_subtitle }}</p>{% endif %}
+  </div>
+  {% if page_actions %}<div class="page-actions">{{ page_actions }}</div>{% endif %}
+</div>

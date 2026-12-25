@@ -1,0 +1,36 @@
+from django.urls import path
+
+from attendance import views
+
+urlpatterns = [
+    path("health/", views.health, name="health"),
+    path("ready/", views.readiness, name="readiness"),
+    path("accounts/login/", views.RateLimitedLoginView.as_view(), name="login"),
+    path("accounts/logout/", views.logout_view, name="logout"),
+    path("password-reset/", views.AttendEasePasswordResetView.as_view(), name="password_reset"),
+    path("password-reset/done/", views.AttendEasePasswordResetDoneView.as_view(), name="password_reset_done"),
+    path("password-reset/<uidb64>/<token>/", views.AttendEasePasswordResetConfirmView.as_view(), name="password_reset_confirm"),
+    path("password-reset/complete/", views.AttendEasePasswordResetCompleteView.as_view(), name="password_reset_complete"),
+    path("", views.role_dashboard, name="role_dashboard"),
+    path("student/", views.student_dashboard, name="student_dashboard"),
+    path("teacher/", views.teacher_dashboard, name="teacher_dashboard"),
+    path("admin-dashboard/", views.admin_dashboard, name="admin_dashboard"),
+    path("attendance/history/", views.attendance_history, name="attendance_history"),
+    path("attendance/sessions/new/", views.attendance_session_create, name="attendance_session_create"),
+    path("attendance/sessions/<uuid:session_id>/", views.attendance_session_detail, name="attendance_session_detail"),
+    path("attendance/sessions/<uuid:session_id>/close/", views.attendance_session_close, name="attendance_session_close"),
+    path("attendance/sessions/<uuid:session_id>/manual/", views.attendance_manual_entry, name="attendance_manual_entry"),
+    path("attendance/check-in/", views.attendance_submit, name="attendance_submit"),
+    path("leaves/", views.leave_list, name="leave_list"),
+    path("leaves/new/", views.leave_create, name="leave_create"),
+    path("leaves/review/", views.leave_review_queue, name="leave_review_queue"),
+    path("leaves/<int:leave_id>/review/", views.leave_review, name="leave_review"),
+    path("corrections/", views.correction_list, name="correction_list"),
+    path("corrections/new/", views.correction_create, name="correction_create"),
+    path("corrections/review/", views.correction_review_queue, name="correction_review_queue"),
+    path("corrections/<int:correction_id>/review/", views.correction_review, name="correction_review"),
+    path("reports/", views.report_list, name="report_list"),
+    path("reports/new/", views.report_create, name="report_create"),
+    path("reports/<int:report_id>/download/", views.report_download, name="report_download"),
+    path("assistant/summary/", views.assistant_summary, name="assistant_summary"),
+]

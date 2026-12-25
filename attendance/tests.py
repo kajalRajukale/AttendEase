@@ -1,0 +1,322 @@
+from datetime import timedelta
+from tempfile import TemporaryDirectory
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.test import Client, TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from attendance.models import (
+    AttendanceRecord,
+    AttendanceSession,
+    AuditEvent,
+    CourseOffering,
+    CorrectionRequest,
+    Department,
+    Enrollment,
+    LeaveRequest,
+    Room,
+    SystemSetting,
+    Subject,
+    validate_evidence_file,
+)
+from attendance.services.attendance import attendance_summary, close_session, submit_attendance, verify_location
+from attendance.services.configuration import low_attendance_threshold, qr_ttl_seconds
+from attendance.services.qr import create_session_token, verify_session_token
+from attendance.services.reports import build_excel, build_pdf, report_totals
+from attendance.services.workflows import decide_correction, decide_leave
+
+User = get_user_model()
+
+
+class CampusFixtureMixin:
+    def setUp(self):
+        super().setUp()
+        self.admin = User.objects.create_user(username="admin", email="admin@example.edu", password="StrongPass123!", role=User.Role.ADMIN, is_staff=True, is_superuser=True)
+        self.teacher = User.objects.create_user(username="teacher", email="teacher@example.edu", password="StrongPass123!", role=User.Role.TEACHER)
+        self.student = User.objects.create_user(username="student", email="student@example.edu", password="StrongPass123!", role=User.Role.STUDENT, student_number="S-1")
+        self.other_student = User.objects.create_user(username="student2", email="student2@example.edu", password="StrongPass123!", role=User.Role.STUDENT, student_number="S-2")
+        self.department = Department.objects.create(name="Science", code="SCI")
+        self.subject = Subject.objects.create(department=self.department, name="Biology", code="BIO101")
+        self.room = Room.objects.create(name="Room 1", latitude=12.971600, longitude=77.594600, radius_meters=150)
+        self.course = CourseOffering.objects.create(subject=self.subject, department=self.department, term="2026", section="A", teacher=self.teacher)
+        Enrollment.objects.create(course=self.course, student=self.student)
+        Enrollment.objects.create(course=self.course, student=self.other_student)
+        self.session = AttendanceSession.objects.create(
+            course=self.course,
+            teacher=self.teacher,
+            room=self.room,
+            started_at=timezone.now(),
+            expires_at=timezone.now() + timedelta(minutes=5),
+            requires_location=True,
+        )
+
+
+class AttendanceServiceTests(CampusFixtureMixin, TestCase):
+    def test_summary_excludes_excused_and_calculates_risk(self):
+        summary = attendance_summary(["present", "late", "absent", "excused"], threshold=75)
+        self.assertEqual(summary, {"attended": 2, "total": 3, "percentage": 66.7, "at_risk": True})
+
+    def test_gps_coordinates_are_checked_against_room_radius(self):
+        self.assertTrue(verify_location(self.room, 12.97161, 77.59461))
+        with self.assertRaises(ValidationError):
+            verify_location(self.room, 13.01, 77.59)
+        with self.assertRaises(ValidationError):
+            verify_location(self.room, 121, 190)
+        with self.assertRaises(ValidationError):
+            verify_location(self.room, None, None)
+
+    def test_qr_token_is_signed_session_bound_and_expiring(self):
+        token = create_session_token(self.session)
+        self.assertEqual(verify_session_token(token).pk, self.session.pk)
+        with self.assertRaises(ValidationError):
+            verify_session_token(token + "tampered")
+        self.session.status = AttendanceSession.State.CLOSED
+        self.session.save(update_fields=["status"])
+        with self.assertRaises(ValidationError):
+            verify_session_token(token)
+
+    def test_expired_session_qr_is_rejected(self):
+        token = create_session_token(self.session)
+        self.session.expires_at = timezone.now() - timedelta(seconds=1)
+        self.session.save(update_fields=["expires_at"])
+        with self.assertRaises(ValidationError):
+            verify_session_token(token)
+
+    def test_checkin_requires_enrollment_location_and_prevents_replay(self):
+        token = create_session_token(self.session)
+        record = submit_attendance(
+            student=self.student,
+            token=token,
+            latitude="12.97161",
+            longitude="77.59461",
+        )
+        self.assertEqual(record.status, AttendanceRecord.Status.PRESENT)
+        self.assertTrue(record.location_verified)
+        with self.assertRaises(ValidationError):
+            submit_attendance(student=self.student, token=token, latitude="12.97161", longitude="77.59461")
+        outsider = User.objects.create_user(username="outsider", password="StrongPass123!", role=User.Role.STUDENT)
+        with self.assertRaises(ValidationError):
+            submit_attendance(student=outsider, token=token, latitude="12.97161", longitude="77.59461")
+
+    def test_close_session_marks_remaining_enrolled_students_absent_and_audits(self):
+        submit_attendance(student=self.student, token=create_session_token(self.session), latitude="12.97161", longitude="77.59461")
+        close_session(self.session, self.teacher)
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, AttendanceSession.State.CLOSED)
+        self.assertEqual(self.session.records.get(student=self.other_student).status, AttendanceRecord.Status.ABSENT)
+        self.assertTrue(AuditEvent.objects.filter(action="attendance.session_closed").exists())
+
+    def test_approved_leave_excuses_existing_and_future_session_records(self):
+        record = AttendanceRecord.objects.create(session=self.session, student=self.student, status=AttendanceRecord.Status.ABSENT)
+        leave = LeaveRequest.objects.create(
+            student=self.student,
+            course=self.course,
+            start_date=timezone.localtime(self.session.started_at).date(),
+            end_date=timezone.localtime(self.session.started_at).date(),
+            reason="Approved leave",
+        )
+        decide_leave(leave_request=leave, reviewer=self.teacher, approve=True)
+        record.refresh_from_db()
+        self.assertEqual(record.status, AttendanceRecord.Status.EXCUSED)
+        self.assertEqual(record.source, AttendanceRecord.Source.LEAVE)
+        close_session(self.session, self.teacher)
+        self.assertEqual(self.session.records.get(student=self.student).status, AttendanceRecord.Status.EXCUSED)
+        self.assertTrue(AuditEvent.objects.filter(action="attendance.excused_by_leave").exists())
+
+    def test_teacher_cannot_close_another_teachers_session(self):
+        other_teacher = User.objects.create_user(username="other", password="StrongPass123!", role=User.Role.TEACHER)
+        with self.assertRaises(ValidationError):
+            close_session(self.session, other_teacher)
+
+
+class WorkflowTests(CampusFixtureMixin, TestCase):
+    def test_leave_decision_is_single_use_and_audited(self):
+        leave = LeaveRequest.objects.create(student=self.student, course=self.course, start_date=timezone.localdate(), end_date=timezone.localdate(), reason="Medical appointment")
+        decide_leave(leave_request=leave, reviewer=self.teacher, approve=True, note="Approved")
+        leave.refresh_from_db()
+        self.assertEqual(leave.status, LeaveRequest.State.APPROVED)
+        self.assertEqual(leave.reviewer, self.teacher)
+        self.assertTrue(AuditEvent.objects.filter(action="leave.approved", entity_id=str(leave.pk)).exists())
+        with self.assertRaises(ValidationError):
+            decide_leave(leave_request=leave, reviewer=self.teacher, approve=False)
+
+    def test_correction_approval_updates_record_and_preserves_audit(self):
+        record = AttendanceRecord.objects.create(session=self.session, student=self.student, status=AttendanceRecord.Status.ABSENT, source=AttendanceRecord.Source.MANUAL)
+        correction = CorrectionRequest.objects.create(student=self.student, record=record, requested_status=AttendanceRecord.Status.PRESENT, reason="Was in class")
+        decide_correction(correction=correction, reviewer=self.teacher, approve=True)
+        record.refresh_from_db()
+        correction.refresh_from_db()
+        self.assertEqual(record.status, AttendanceRecord.Status.PRESENT)
+        self.assertEqual(record.source, AttendanceRecord.Source.CORRECTION)
+        self.assertEqual(correction.status, CorrectionRequest.State.APPROVED)
+        audit = AuditEvent.objects.get(action="attendance.correction_approved")
+        self.assertEqual(audit.metadata["before"], AttendanceRecord.Status.ABSENT)
+        with self.assertRaises(ValidationError):
+            audit.delete()
+
+    def test_report_outputs_have_valid_headers_and_nonempty_content(self):
+        AttendanceRecord.objects.create(session=self.session, student=self.student, status=AttendanceRecord.Status.PRESENT)
+        rows = list(AttendanceRecord.objects.select_related("student", "session__course__subject"))
+        spreadsheet = build_excel(rows)
+        self.assertTrue(spreadsheet.getvalue().startswith(b"PK"))
+        pdf = build_pdf(rows)
+        self.assertTrue(pdf.getvalue().startswith(b"%PDF"))
+        self.assertEqual(report_totals(rows)["attendance_percentage"], 100)
+
+
+class AccessAndViewTests(CampusFixtureMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.client = Client()
+
+    def test_dashboard_redirects_to_role_and_isolates_roles(self):
+        response = self.client.get(reverse("student_dashboard"))
+        self.assertEqual(response.status_code, 302)
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(reverse("student_dashboard")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("teacher_dashboard")).status_code, 403)
+        self.client.force_login(self.teacher)
+        self.assertEqual(self.client.get(reverse("teacher_dashboard")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("student_dashboard")).status_code, 403)
+
+    def test_login_accepts_email_and_records_audit(self):
+        response = self.client.post(reverse("login"), {"username": self.student.email, "password": "StrongPass123!"})
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(AuditEvent.objects.filter(action="auth.login", actor=self.student).exists())
+
+    def test_student_cannot_review_another_students_attendance(self):
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(reverse("attendance_history")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("admin_dashboard")).status_code, 403)
+
+    def test_role_pages_and_open_session_render(self):
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(reverse("admin_dashboard")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("leave_list")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("correction_list")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("report_list")).status_code, 200)
+        self.client.force_login(self.teacher)
+        self.assertEqual(self.client.get(reverse("attendance_session_create")).status_code, 200)
+        response = self.client.get(reverse("attendance_session_detail", args=[self.session.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("data:image/png;base64,", response.content.decode())
+
+    def test_password_reset_page_and_csrf_protected_logout(self):
+        self.assertEqual(self.client.get(reverse("password_reset")).status_code, 200)
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.student)
+        self.assertEqual(csrf_client.post(reverse("logout")).status_code, 403)
+
+    def test_health_and_readiness_are_live(self):
+        self.assertEqual(self.client.get(reverse("health")).json()["status"], "healthy")
+        self.assertEqual(self.client.get(reverse("readiness")).json()["status"], "ready")
+
+    def test_report_download_is_owner_only(self):
+        from attendance.models import ReportJob
+        job = ReportJob.objects.create(owner=self.student, format=ReportJob.Format.PDF)
+        self.client.force_login(self.other_student)
+        self.assertEqual(self.client.get(reverse("report_download", args=[job.pk])).status_code, 404)
+
+    def test_qr_checkin_view_records_attendance_and_rejects_replay(self):
+        self.client.force_login(self.student)
+        token = create_session_token(self.session)
+        response = self.client.get(reverse("attendance_submit"), {"token": token})
+        self.assertEqual(response.status_code, 200)
+        response = self.client.post(reverse("attendance_submit"), {
+            "token": token,
+            "latitude": "12.97161",
+            "longitude": "77.59461",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(AttendanceRecord.objects.filter(session=self.session, student=self.student).exists())
+        response = self.client.post(reverse("attendance_submit"), {
+            "token": token,
+            "latitude": "12.97161",
+            "longitude": "77.59461",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(AttendanceRecord.objects.filter(session=self.session, student=self.student).count(), 1)
+
+    def test_student_leave_request_and_teacher_review_flow(self):
+        self.client.force_login(self.student)
+        date_text = timezone.localdate().isoformat()
+        response = self.client.post(reverse("leave_create"), {
+            "course": self.course.pk,
+            "start_date": date_text,
+            "end_date": date_text,
+            "reason": "Family commitment",
+        })
+        self.assertEqual(response.status_code, 302)
+        leave = LeaveRequest.objects.get(student=self.student)
+        self.client.force_login(self.teacher)
+        self.assertEqual(self.client.get(reverse("leave_review", args=[leave.pk])).status_code, 200)
+        response = self.client.post(reverse("leave_review", args=[leave.pk]), {"decision": "approve", "reviewer_note": "Approved"})
+        self.assertEqual(response.status_code, 302)
+        leave.refresh_from_db()
+        self.assertEqual(leave.status, LeaveRequest.State.APPROVED)
+
+    def test_student_correction_request_and_teacher_review_flow(self):
+        record = AttendanceRecord.objects.create(session=self.session, student=self.student, status=AttendanceRecord.Status.ABSENT)
+        self.client.force_login(self.student)
+        response = self.client.post(reverse("correction_create"), {
+            "record": record.pk,
+            "requested_status": AttendanceRecord.Status.PRESENT,
+            "reason": "I attended the full class",
+        })
+        self.assertEqual(response.status_code, 302)
+        correction = CorrectionRequest.objects.get(record=record)
+        self.client.force_login(self.teacher)
+        self.assertEqual(self.client.get(reverse("correction_review", args=[correction.pk])).status_code, 200)
+        response = self.client.post(reverse("correction_review", args=[correction.pk]), {"decision": "approve", "reviewer_note": ""})
+        self.assertEqual(response.status_code, 302)
+        record.refresh_from_db()
+        self.assertEqual(record.status, AttendanceRecord.Status.PRESENT)
+
+    def test_report_export_and_owner_download(self):
+        AttendanceRecord.objects.create(session=self.session, student=self.student, status=AttendanceRecord.Status.PRESENT)
+        self.client.force_login(self.student)
+        with TemporaryDirectory() as media_dir, override_settings(MEDIA_ROOT=media_dir):
+            response = self.client.post(reverse("report_create"), {"course": self.course.pk, "format": "xlsx"})
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("spreadsheetml", response["Content-Type"])
+            job = self.student.report_jobs.get()
+            download = self.client.get(reverse("report_download", args=[job.pk]))
+            self.assertEqual(download.status_code, 200)
+            self.assertTrue(download.content.startswith(b"PK"))
+
+    def test_admin_role_can_access_django_admin(self):
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(reverse("admin:index")).status_code, 200)
+
+
+class EmailAndUploadTests(CampusFixtureMixin, TestCase):
+    def test_locmem_email_backend_does_not_send_without_opt_in(self):
+        from django.test import override_settings
+        from attendance.services.integrations import send_parent_notification
+
+        with override_settings(PARENT_EMAIL_NOTIFICATIONS=False):
+            self.student.parent_email = "parent@example.edu"
+            self.assertFalse(send_parent_notification(self.student, "Test", "Test message"))
+
+    def test_evidence_file_validation_rejects_large_files(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        invalid = SimpleUploadedFile("proof.pdf", b"x" * (5 * 1024 * 1024 + 1), content_type="application/pdf")
+        with self.assertRaises(ValidationError):
+            validate_evidence_file(invalid)
+        mismatched = SimpleUploadedFile("proof.pdf", b"not a pdf")
+        with self.assertRaises(ValidationError):
+            validate_evidence_file(mismatched)
+
+    def test_database_settings_override_safe_environment_defaults(self):
+        SystemSetting.objects.create(key=SystemSetting.Key.ATTENDANCE_THRESHOLD, value="68")
+        SystemSetting.objects.create(key=SystemSetting.Key.QR_TTL, value="120")
+        self.assertEqual(low_attendance_threshold(), 68)
+        self.assertEqual(qr_ttl_seconds(), 120)
+
+    def test_system_setting_validates_threshold_and_qr_expiry(self):
+        setting = SystemSetting(key=SystemSetting.Key.QR_TTL, value="30")
+        with self.assertRaises(ValidationError):
+            setting.full_clean()

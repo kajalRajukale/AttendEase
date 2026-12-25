@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Check in to class · AttendEase{% endblock %}
+{% block content %}
+{% include "partials/page_header.html" with page_eyebrow="Student workspace" page_title="Check in to class" page_subtitle="Confirm the class session and submit attendance from your device." %}
+<div class="row justify-content-center"><section class="col-12 col-lg-8 col-xl-6"><div class="panel-card">
+  <div class="session-summary mb-4"><span class="summary-icon icon-blue"><i class="bi bi-qr-code-scan" aria-hidden="true"></i></span><div><p class="mb-1">Current session</p><h2 class="h5 mb-1">{{ session.course_name|default:"Class session" }}</h2><small class="text-secondary">{{ session.room|default:"Room not provided" }}{% if session.expires_at %} · Expires {{ session.expires_at|date:"g:i a" }}{% endif %}</small></div></div>
+  {% if session.is_open == False %}<div class="alert alert-warning" role="alert">This session is not open for check-in. Ask your teacher for help.</div>{% endif %}
+  <form method="post" action="" data-location-form>
+    {% csrf_token %}
+    {% include "partials/form_fields.html" %}
+    {% if session.requires_location %}<div class="location-note alert alert-info" role="status"><i class="bi bi-geo-alt me-2" aria-hidden="true"></i>This class requires a location check. Your device may ask for permission; the server verifies the submitted location.</div><input type="hidden" name="latitude" data-latitude><input type="hidden" name="longitude" data-longitude><button class="btn btn-primary btn-lg w-100" type="submit" data-location-submit>Confirm attendance</button><p class="small text-secondary mt-3 mb-0" data-location-status aria-live="polite">Location is requested only when you submit this check-in.</p>
+    {% else %}<button class="btn btn-primary btn-lg w-100" type="submit">Confirm attendance</button>{% endif %}
+  </form>
+</div></section></div>
+{% endblock %}

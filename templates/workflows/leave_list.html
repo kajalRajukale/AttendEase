@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Leave requests · AttendEase{% endblock %}
+{% block content %}
+{% include "partials/page_header.html" with page_eyebrow="Attendance workflow" page_title="Leave requests" page_subtitle="Track requests and review their current decision status." %}
+<section class="panel-card">
+  {% if request.user.role == "student" or not request.user.role %}<div class="d-flex justify-content-end mb-3"><a class="btn btn-primary" href="{% url 'leave_create' %}"><i class="bi bi-plus-lg me-2" aria-hidden="true"></i>New leave request</a></div>{% endif %}
+  {% if leave_requests %}
+    <div class="table-responsive"><table class="table align-middle data-table mb-0"><caption class="visually-hidden">Leave requests</caption><thead><tr><th scope="col">Student</th><th scope="col">Course</th><th scope="col">Dates</th><th scope="col">Reason</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>{% for leave in leave_requests %}<tr><th scope="row">{{ leave.student_name|default:leave.student|default:"You" }}</th><td>{{ leave.course_name|default:leave.course|default:"—" }}</td><td>{{ leave.start_date|date:"j M Y"|default:"—" }}{% if leave.end_date %} – {{ leave.end_date|date:"j M Y" }}{% endif %}</td><td>{{ leave.reason|truncatewords:12|default:"—" }}</td><td><span class="badge text-bg-{{ leave.status_class|default:'secondary' }}">{{ leave.status_label|default:leave.status|default:"Pending" }}</span></td><td>{% if leave.can_review %}<form method="post" action="{% url 'leave_review' leave.pk %}" class="d-flex gap-2">{% csrf_token %}<button class="btn btn-sm btn-success" name="decision" value="approve">Approve</button><button class="btn btn-sm btn-outline-danger" name="decision" value="reject">Decline</button></form>{% else %}{{ leave.reviewed_at|date:"j M Y"|default:"" }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+    {% include "partials/pagination.html" %}
+  {% else %}{% include "partials/empty_state.html" with empty_title="No leave requests yet" empty_text="Requests you submit or need to review will appear here." %}{% endif %}
+</section>
+{% endblock %}

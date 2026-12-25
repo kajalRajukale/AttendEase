@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Review correction · AttendEase{% endblock %}
+{% block content %}
+{% include "partials/page_header.html" with page_eyebrow="Authorized review" page_title="Review attendance correction" page_subtitle="Check the original record and request details before recording a decision." %}
+<div class="row g-4"><section class="col-12 col-lg-7"><div class="panel-card">
+  <dl class="detail-grid"><div><dt>Student</dt><dd>{{ correction.student_name|default:"—" }}</dd></div><div><dt>Course</dt><dd>{{ correction.course_name|default:"—" }}</dd></div><div><dt>Class date</dt><dd>{{ correction.date|date:"j M Y"|default:"—" }}</dd></div><div><dt>Current status</dt><dd>{{ correction.current_status|default:"—" }}</dd></div><div><dt>Requested status</dt><dd>{{ correction.requested_status|default:"—" }}</dd></div><div><dt>Reason</dt><dd>{{ correction.reason|default:"—" }}</dd></div></dl>
+</div></section><section class="col-12 col-lg-5"><div class="panel-card">
+  <h2 class="h5">Decision</h2><form method="post" action="">
+    {% csrf_token %}
+    {% include "partials/form_fields.html" %}
+    <div class="d-grid gap-2 mt-4"><button class="btn btn-primary" type="submit" name="decision" value="approve">Approve correction</button><button class="btn btn-outline-danger" type="submit" name="decision" value="reject">Decline request</button><a class="btn btn-link" href="{% url 'correction_list' %}">Cancel</a></div>
+  </form>
+</div></section></div>
+{% endblock %}

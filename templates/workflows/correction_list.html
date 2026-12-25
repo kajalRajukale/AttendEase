@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Attendance corrections · AttendEase{% endblock %}
+{% block content %}
+{% include "partials/page_header.html" with page_eyebrow="Attendance workflow" page_title="Correction requests" page_subtitle="Review requests to correct an attendance record and keep a clear decision history." %}
+<section class="panel-card">
+  {% if request.user.role == "student" or not request.user.role %}<div class="d-flex justify-content-end mb-3"><a class="btn btn-primary" href="{% url 'correction_create' %}"><i class="bi bi-plus-lg me-2" aria-hidden="true"></i>Request correction</a></div>{% endif %}
+  {% if correction_requests %}
+    <div class="table-responsive"><table class="table align-middle data-table mb-0"><caption class="visually-hidden">Attendance correction requests</caption><thead><tr><th scope="col">Student</th><th scope="col">Course and date</th><th scope="col">Requested change</th><th scope="col">Reason</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Review actions</span></th></tr></thead><tbody>{% for correction in correction_requests %}<tr><th scope="row">{{ correction.student_name|default:correction.student|default:"You" }}</th><td>{{ correction.course_name|default:correction.course|default:"Course" }}<small class="d-block text-secondary">{{ correction.date|date:"j M Y"|default:"—" }}</small></td><td>{{ correction.requested_status|default:"Update requested" }}</td><td>{{ correction.reason|truncatewords:12|default:"—" }}</td><td><span class="badge text-bg-{{ correction.status_class|default:'secondary' }}">{{ correction.status_label|default:correction.status|default:"Pending" }}</span></td><td>{% if correction.can_review %}<a class="btn btn-sm btn-outline-primary" href="{% url 'correction_review' correction.pk %}">Review</a>{% else %}{{ correction.reviewed_at|date:"j M Y"|default:"" }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+    {% include "partials/pagination.html" %}
+  {% else %}{% include "partials/empty_state.html" with empty_title="No correction requests" empty_text="Requests you submit or need to review will appear here." %}{% endif %}
+</section>
+{% endblock %}

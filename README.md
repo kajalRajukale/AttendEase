@@ -1,0 +1,51 @@
+# AttendEase
+
+AttendEase is a role-aware attendance management application for students, teachers, and campus administrators. It uses Django templates with Bootstrap 5, Django ORM, and MySQL for deployments. Local tests default to SQLite so the suite runs without a database service.
+
+## Local setup
+
+Requirements: Python 3.10+ and MySQL 8 for a local non-Docker setup.
+
+1. Create/activate a virtual environment and install `requirements.txt`.
+2. Copy `.env.example` to `.env`; provide a long, unique `DJANGO_SECRET_KEY` and local MySQL credentials. Set `MYSQL_HOST=127.0.0.1`.
+3. Run `python manage.py migrate`.
+4. For production (or production-mode local execution), run `python manage.py ensure_cache_table` to create the shared cache table used for cross-worker rate limiting.
+5. Create an admin with `python manage.py createsuperuser`, or populate a local demo campus with `python manage.py seed_demo`. The seed command generates a random initial password unless `--password` or `DEMO_INITIAL_PASSWORD` is supplied.
+6. Run `python manage.py runserver`; health checks are `/health/` and `/ready/`.
+
+For a quick isolated test run, omit `MYSQL_HOST` and run `python manage.py test`; Django uses its local SQLite test database. CI also runs the test suite against MySQL 8.4.
+
+## Docker Compose
+
+Copy `.env.example` to `.env`, replace the local passwords, then run `docker compose up --build`. The compose stack starts MySQL, applies migrations, collects static assets, and runs Gunicorn. It is a local reference setup, not a substitute for production secret management, HTTPS termination, backups, or managed database operations.
+
+## Roles and administration
+
+Accounts are created by authorized staff in Django Admin (`/admin/`). Assign the `student`, `teacher`, or `admin` role. Admins manage departments, subjects, rooms, course offerings, enrollments, and timetable slots there. Teachers may start sessions only for their own courses. Students can view only their own attendance and submit requests only for enrolled courses.
+
+## Attendance and workflows
+
+- Teachers open short-lived attendance sessions. A signed QR encodes the check-in URL, session identifier, nonce, and expiry; the server verifies signature, state, expiry, enrollment, and one-record-per-student uniqueness.
+- Room GPS coordinates/radius are enforced when the session requires location. Browser location is only advisory; coordinates are independently validated server-side.
+- Closing or expiring a session fills missing enrollments as absent. Schedule `python manage.py close_expired_sessions` periodically (for example, once per minute) to finalize abandoned sessions.
+- Leave and correction decisions run transactionally and create immutable audit events.
+- PDF and XLSX reports use the requester’s authorized scope and are retained in the configured media storage for secure owner-only downloads.
+
+## Configuration
+
+See `.env.example`. Production must set `DJANGO_DEBUG=false`, a strong `DJANGO_SECRET_KEY`, `MYSQL_HOST` and credentials, `DJANGO_ALLOWED_HOSTS`, and `CSRF_TRUSTED_ORIGINS` as appropriate. HTTPS cookies, HSTS, SSL redirect, secure headers, JSON request logs, and MySQL are enabled in production settings. Use a least-privilege database account and a managed secrets store.
+
+Parent email is opt-in via institution-approved SMTP settings and `PARENT_EMAIL_NOTIFICATIONS=true`. The AI assistant is advisory and disabled by default; `AI_PROVIDER=openai-compatible`, `AI_ENDPOINT`, `AI_MODEL`, and `AI_API_KEY` enable the optional compatible adapter. It sends aggregate attendance metrics only and falls back safely when unavailable.
+
+## Migrations, tests, and operations
+
+```text
+python manage.py makemigrations
+python manage.py migrate
+python manage.py check
+python manage.py makemigrations --check --dry-run
+python manage.py test
+python manage.py collectstatic --noinput
+```
+
+Back up MySQL and media independently and test restoration before release. Deploy migrations as a single release step before routing traffic. Keep secrets and `.env` out of source control.

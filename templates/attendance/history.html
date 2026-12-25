@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Attendance history · AttendEase{% endblock %}
+{% block content %}
+{% include "partials/page_header.html" with page_eyebrow="Your records" page_title="Attendance history" page_subtitle="Review recorded attendance and follow up if something doesn't look right." %}
+<section class="panel-card">
+  <form method="get" class="filter-bar" role="search" aria-label="Filter attendance records">
+    <div class="row g-3 align-items-end">
+      <div class="col-12 col-md-5"><label class="form-label" for="course-filter">Course</label><select class="form-select" name="course" id="course-filter"><option value="">All courses</option>{% for course in courses %}<option value="{{ course.pk }}" {% if selected_course == course.pk|stringformat:"s" %}selected{% endif %}>{{ course.subject.name }}</option>{% endfor %}</select></div>
+      <div class="col-12 col-md-4"><label class="form-label" for="status-filter">Status</label><select class="form-select" name="status" id="status-filter"><option value="">All statuses</option><option value="present" {% if request.GET.status == "present" %}selected{% endif %}>Present</option><option value="late" {% if request.GET.status == "late" %}selected{% endif %}>Late</option><option value="absent" {% if request.GET.status == "absent" %}selected{% endif %}>Absent</option><option value="excused" {% if request.GET.status == "excused" %}selected{% endif %}>Excused</option></select></div>
+      <div class="col-12 col-md-3 d-flex gap-2"><button class="btn btn-primary flex-grow-1" type="submit">Apply filters</button><a class="btn btn-outline-secondary" href="{% url 'attendance_history' %}">Clear</a></div>
+    </div>
+  </form>
+  {% if records %}
+    <div class="table-responsive"><table class="table align-middle data-table mb-0"><caption class="visually-hidden">Attendance history</caption><thead><tr><th scope="col">Date</th><th scope="col">Course</th><th scope="col">Session</th><th scope="col">Status</th><th scope="col">Correction</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>{% for record in records %}<tr><td>{{ record.submitted_at|date:"j M Y"|default:"—" }}</td><th scope="row">{{ record.session.course.subject.name }}</th><td>{{ record.session.started_at|date:"g:i a" }}</td><td><span class="badge text-bg-{{ record.status_class|default:'secondary' }}">{{ record.get_status_display }}</span></td><td>{{ record.correction_status|default:"—" }}</td><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{% url 'correction_create' %}">Request correction</a></td></tr>{% endfor %}</tbody></table></div>
+    {% include "partials/pagination.html" %}
+  {% else %}{% include "partials/empty_state.html" with empty_title="No attendance records found" empty_text="Try changing your filters, or check again after your next class." %}{% endif %}
+</section>
+{% endblock %}

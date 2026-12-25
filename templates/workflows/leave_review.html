@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Review leave request · AttendEase{% endblock %}
+{% block content %}
+{% include "partials/page_header.html" with page_eyebrow="Authorized review" page_title="Review leave request" page_subtitle="Confirm the request details and record a decision." %}
+<div class="row g-4">
+  <section class="col-12 col-lg-7">
+    <div class="panel-card">
+      <dl class="detail-grid">
+        <div><dt>Student</dt><dd>{{ leave.student_name }}</dd></div>
+        <div><dt>Course</dt><dd>{{ leave.course_name }}</dd></div>
+        <div><dt>Dates</dt><dd>{{ leave.start_date|date:"j M Y" }} – {{ leave.end_date|date:"j M Y" }}</dd></div>
+        <div><dt>Reason</dt><dd>{{ leave.reason }}</dd></div>
+        {% if leave.evidence %}<div><dt>Evidence</dt><dd><a href="{{ leave.evidence.url }}">Open submitted evidence</a></dd></div>{% endif %}
+      </dl>
+    </div>
+  </section>
+  <section class="col-12 col-lg-5">
+    <div class="panel-card">
+      <h2 class="h5">Decision</h2>
+      <form method="post">
+        {% csrf_token %}
+        {% include "partials/form_fields.html" %}
+        <div class="d-grid gap-2 mt-4">
+          <button class="btn btn-primary" type="submit" name="decision" value="approve">Approve request</button>
+          <button class="btn btn-outline-danger" type="submit" name="decision" value="reject">Decline request</button>
+          <a class="btn btn-link" href="{% url 'leave_list' %}">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </section>
+</div>
+{% endblock %}

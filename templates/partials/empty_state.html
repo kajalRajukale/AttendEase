@@ -1,0 +1,6 @@
+<div class="empty-state">
+  <span class="empty-state-icon" aria-hidden="true"><i class="bi bi-inbox"></i></span>
+  <h2 class="h5">{{ empty_title|default:"Nothing to show yet" }}</h2>
+  <p>{{ empty_text|default:"When there's something to see, it will appear here." }}</p>
+  {% if empty_url %}<a class="btn btn-primary" href="{{ empty_url }}">{{ empty_action|default:"Get started" }}</a>{% endif %}
+</div>

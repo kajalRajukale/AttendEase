@@ -1,0 +1,16 @@
+{% if form.non_field_errors %}
+  <div class="alert alert-danger" role="alert">
+    <strong>Please review this form.</strong>
+    <ul class="mb-0 mt-2">{% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}</ul>
+  </div>
+{% endif %}
+{% for field in form %}
+  <div class="mb-3">
+    <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="required-mark" aria-hidden="true"> *</span><span class="visually-hidden"> (required)</span>{% endif %}</label>
+    {{ field }}
+    {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+    {% if field.errors %}<div class="invalid-feedback d-block" id="{{ field.id_for_label }}-errors">{% for error in field.errors %}{{ error }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</div>{% endif %}
+  </div>
+{% empty %}
+  <div class="alert alert-info" role="status">No fields were provided for this form.</div>
+{% endfor %}

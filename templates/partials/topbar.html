@@ -1,0 +1,20 @@
+<header class="topbar">
+  <button class="btn btn-icon sidebar-toggle d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileNav" aria-controls="mobileNav" aria-label="Open navigation">
+    <i class="bi bi-list" aria-hidden="true"></i>
+  </button>
+  <div class="topbar-context">
+    <span class="eyebrow">{% if request.user.role %}{{ request.user.get_role_display|default:request.user.role|title }} workspace{% else %}Campus workspace{% endif %}</span>
+    <span class="topbar-date">{% now "l, j F Y" %}</span>
+  </div>
+  <div class="topbar-user">
+    <span class="avatar" aria-hidden="true">{{ request.user.first_name|default:request.user.username|default:"A"|slice:":1"|upper }}</span>
+    <span class="d-none d-sm-block"><strong>{{ request.user.get_full_name|default:request.user.username|default:"Account" }}</strong><small>{{ request.user.email|default:"Signed in" }}</small></span>
+  </div>
+</header>
+<div class="offcanvas offcanvas-start mobile-nav" tabindex="-1" id="mobileNav" aria-labelledby="mobileNavTitle">
+  <div class="offcanvas-header">
+    <h2 class="offcanvas-title h5" id="mobileNavTitle">AttendEase navigation</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close navigation"></button>
+  </div>
+  <div class="offcanvas-body p-0">{% include "partials/sidebar.html" %}</div>
+</div>

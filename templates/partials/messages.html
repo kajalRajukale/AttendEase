@@ -1,0 +1,10 @@
+{% if messages %}
+  <div class="toast-stack" aria-live="polite" aria-atomic="false">
+    {% for message in messages %}
+      <div class="alert alert-{% if 'error' in message.tags %}danger{% elif 'success' in message.tags %}success{% elif 'warning' in message.tags %}warning{% else %}info{% endif %} alert-dismissible fade show shadow-sm" role="status">
+        <span>{{ message }}</span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Dismiss message"></button>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}

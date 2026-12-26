@@ -3,6 +3,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from attendease.database import database_config
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
@@ -55,31 +57,7 @@ TEMPLATES = [
 WSGI_APPLICATION = "attendease.wsgi.application"
 ASGI_APPLICATION = "attendease.asgi.application"
 
-if os.getenv("MYSQL_HOST"):
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.mysql",
-            "NAME": os.getenv("MYSQL_DATABASE", "attendease"),
-            "USER": os.getenv("MYSQL_USER", "attendease"),
-            "PASSWORD": os.getenv("MYSQL_PASSWORD", ""),
-            "HOST": os.getenv("MYSQL_HOST", "127.0.0.1"),
-            "PORT": os.getenv("MYSQL_PORT", "3306"),
-            "OPTIONS": {"charset": "utf8mb4", "connect_timeout": 10},
-            "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
-        }
-    }
-else:
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
-        }
-    }
-
-if not DEBUG and DATABASES["default"]["ENGINE"] != "django.db.backends.mysql":
-    raise RuntimeError("Production requires MySQL. Configure MYSQL_HOST and database credentials.")
-if not DEBUG and not os.getenv("MYSQL_PASSWORD"):
-    raise RuntimeError("Production requires MYSQL_PASSWORD from the deployment secret store.")
+DATABASES = {"default": database_config(os.environ, BASE_DIR, DEBUG)}
 
 AUTH_USER_MODEL = "attendance.User"
 AUTHENTICATION_BACKENDS = ["django.contrib.auth.backends.ModelBackend"]

@@ -4,16 +4,16 @@ AttendEase is a role-aware attendance management application for students, teach
 
 ## Local setup
 
-Requirements: Python 3.10+ and MySQL 8 for a local non-Docker setup.
+Requirements: Python 3.10-3.13 (Django 5.1 does not support 3.14). MySQL 8 is only needed with `DB_PROVIDER=mysql`.
 
 1. Create/activate a virtual environment and install `requirements.txt`.
-2. Copy `.env.example` to `.env`; provide a long, unique `DJANGO_SECRET_KEY` and local MySQL credentials. Set `MYSQL_HOST=127.0.0.1`.
+2. Copy `.env.example` to `.env`; provide a long, unique `DJANGO_SECRET_KEY` and choose the database with `DB_PROVIDER`: `sqlite` (file `db.sqlite3`) or `mysql` (set the `MYSQL_*` values). Each database has its own data; run `migrate` after switching. A non-Docker MySQL server also needs its timezone tables loaded once (`just mysql-timezones`); without them, date filters silently match nothing unless `INSTITUTION_TIME_ZONE=UTC`.
 3. Run `python manage.py migrate`.
 4. For production (or production-mode local execution), run `python manage.py ensure_cache_table` to create the shared cache table used for cross-worker rate limiting.
 5. Create an admin with `python manage.py createsuperuser`, or populate a local demo campus with `python manage.py seed_demo`. The seed command generates a random initial password unless `--password` or `DEMO_INITIAL_PASSWORD` is supplied.
 6. Run `python manage.py runserver`; health checks are `/health/` and `/ready/`.
 
-For a quick isolated test run, omit `MYSQL_HOST` and run `python manage.py test`; Django uses its local SQLite test database. CI also runs the test suite against MySQL 8.4.
+For a quick isolated test run, run `DB_PROVIDER=sqlite python manage.py test`; Django uses an in-memory SQLite database. CI also runs the test suite against MySQL 8.4.
 
 ## Docker Compose
 
@@ -33,7 +33,7 @@ Accounts are created by authorized staff in Django Admin (`/admin/`). Assign the
 
 ## Configuration
 
-See `.env.example`. Production must set `DJANGO_DEBUG=false`, a strong `DJANGO_SECRET_KEY`, `MYSQL_HOST` and credentials, `DJANGO_ALLOWED_HOSTS`, and `CSRF_TRUSTED_ORIGINS` as appropriate. HTTPS cookies, HSTS, SSL redirect, secure headers, JSON request logs, and MySQL are enabled in production settings. Use a least-privilege database account and a managed secrets store.
+See `.env.example`. Production must set `DJANGO_DEBUG=false`, a strong `DJANGO_SECRET_KEY`, `DB_PROVIDER=mysql`, `MYSQL_HOST` and credentials, `DJANGO_ALLOWED_HOSTS`, and `CSRF_TRUSTED_ORIGINS` as appropriate. HTTPS cookies, HSTS, SSL redirect, secure headers, JSON request logs, and MySQL are enabled in production settings. Use a least-privilege database account and a managed secrets store.
 
 Parent email is opt-in via institution-approved SMTP settings and `PARENT_EMAIL_NOTIFICATIONS=true`. The AI assistant is advisory and disabled by default; `AI_PROVIDER=openai-compatible`, `AI_ENDPOINT`, `AI_MODEL`, and `AI_API_KEY` enable the optional compatible adapter. It sends aggregate attendance metrics only and falls back safely when unavailable.
 

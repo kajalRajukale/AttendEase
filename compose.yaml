@@ -20,6 +20,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
+      DB_PROVIDER: mysql
       MYSQL_HOST: db
       MYSQL_PORT: 3306
     command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py ensure_cache_table && python manage.py collectstatic --noinput && gunicorn attendease.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"]

@@ -1,4 +1,6 @@
 manage := "python manage.py"
+# WEB_PORT from .env, default 8000
+web_port := `p=$(sed -n 's/^WEB_PORT=//p' .env 2>/dev/null); echo "${p:-8000}"`
 
 # List available recipes
 default:
@@ -20,9 +22,9 @@ install-requirements:
 mysql-timezones:
 	/usr/local/mysql/bin/mysql_tzinfo_to_sql /usr/share/zoneinfo | /usr/local/mysql/bin/mysql -h 127.0.0.1 -u root -p mysql
 
-# Start the development server, e.g. just serve 8080
+# Start the development server on WEB_PORT, or e.g. just serve 8080
 [group('app')]
-serve port="8000":
+serve port=web_port:
 	{{manage}} runserver {{port}}
 
 alias run := serve

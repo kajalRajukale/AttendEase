@@ -17,7 +17,7 @@ For a quick isolated test run, run `DB_PROVIDER=sqlite python manage.py test`; D
 
 ## Docker Compose
 
-Copy `.env.example` to `.env`, replace the local passwords, then run `docker compose up --build`. The compose stack starts MySQL, applies migrations, collects static assets, and runs Gunicorn. It is a local reference setup, not a substitute for production secret management, HTTPS termination, backups, or managed database operations.
+Copy `.env.example` to `.env`, replace the local passwords, then run `docker compose up --build`. The app is published on `WEB_PORT` (default 8000); MySQL is not published to the host. The compose stack starts MySQL, applies migrations, collects static assets, and runs Gunicorn. It is a local reference setup, not a substitute for production secret management, HTTPS termination, backups, or managed database operations.
 
 ## Roles and administration
 

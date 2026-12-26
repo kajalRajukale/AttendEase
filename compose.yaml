@@ -25,7 +25,7 @@ services:
       MYSQL_PORT: 3306
     command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py ensure_cache_table && python manage.py collectstatic --noinput && gunicorn attendease.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"]
     ports:
-      - "8000:8000"
+      - "${WEB_PORT:-8000}:8000"
     volumes:
       - media_data:/app/media
     depends_on:

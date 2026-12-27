@@ -1,11 +1,11 @@
 # AttendEase Project Plan
 
-**Status**: Integrated
+**Status**: Ready for Scaffold
 **Created**: 2026-12-25
 **Mode**: Standard
 **Project**: AttendEase
-**App Type**: SPA + API
-**Services**: frontend (Django templates + Bootstrap 5), backend (Django REST/application views)
+**App Type**: Server-rendered Django web application
+**Services**: frontend (Django templates + Bootstrap 5), backend (Django application views and services)
 **Data Stores**: MySQL
 
 ## 1. Project Summary

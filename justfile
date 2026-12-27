@@ -22,12 +22,17 @@ install-requirements:
 mysql-timezones:
 	/usr/local/mysql/bin/mysql_tzinfo_to_sql /usr/share/zoneinfo | /usr/local/mysql/bin/mysql -h 127.0.0.1 -u root -p mysql
 
-# Start the development server on WEB_PORT, or e.g. just serve 8080
+# Install dependencies and apply migrations for local use
 [group('app')]
-serve port=web_port:
+app-build: install-requirements migrate
+
+# Start the local development server on WEB_PORT, or e.g. just app-start 8080
+[group('app')]
+app-start port=web_port:
 	{{manage}} runserver {{port}}
 
-alias run := serve
+alias serve := app-start
+alias run := app-start
 
 # Fill the database with a demo campus, e.g. just seed --password <password>
 [group('app')]
@@ -44,15 +49,38 @@ close-sessions:
 cache-table:
 	{{manage}} ensure_cache_table
 
-# Build and start the app with MySQL in Docker
+# Build the Docker image
 [group('docker')]
-up:
-	docker compose up --build
+docker-build:
+	docker compose build
+
+# Start the app with MySQL in the background and wait until it is healthy
+[group('docker')]
+docker-start:
+	docker compose up --detach --wait
 
 # Stop the Docker stack (data volumes are kept)
 [group('docker')]
-down:
+docker-stop:
 	docker compose down
+
+# Build and run the Docker stack in the foreground with logs (Ctrl+C stops it)
+[group('docker')]
+docker-run:
+	docker compose up --build
+
+# Open the Docker app in the browser
+[group('docker')]
+docker-open:
+	open http://localhost:{{web_port}}
+
+# Rebuild the image without cache and restart the stack (data volumes are kept)
+[group('docker')]
+docker-rebuild: && docker-start
+	docker compose build --no-cache
+
+alias up := docker-run
+alias down := docker-stop
 
 # Create migrations
 [group('database')]

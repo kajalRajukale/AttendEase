@@ -2,6 +2,20 @@
 
 AttendEase is a role-aware attendance management application for students, teachers, and campus administrators. It uses Django templates with Bootstrap 5, Django ORM, and MySQL for deployments. Local tests default to SQLite so the suite runs without a database service.
 
+## Starting the app
+
+Both ways need a `.env` (copy `.env.example`) and use `WEB_PORT` (default 8000), so run only one at a time.
+
+| | Local | Docker |
+| --- | --- | --- |
+| Build | `just app-build` (dependencies and migrations) | `just docker-build` |
+| Start | `just app-start` | `just docker-start` (background) or `just docker-run` (foreground, with logs) |
+| Stop | Ctrl+C | `just docker-stop` (keeps data) |
+| Open in browser | http://localhost:8000 | `just docker-open` |
+| Rebuild without cache | | `just docker-rebuild` |
+
+For local use, first run `just setup` once and activate the virtual environment. Local uses the database selected by `DB_PROVIDER`; Docker always uses its own MySQL.
+
 ## Local setup
 
 Requirements: Python 3.10-3.13 (Django 5.1 does not support 3.14). MySQL 8 is only needed with `DB_PROVIDER=mysql`.
@@ -17,7 +31,7 @@ For a quick isolated test run, run `DB_PROVIDER=sqlite python manage.py test`; D
 
 ## Docker Compose
 
-Copy `.env.example` to `.env`, replace the local passwords, then run `docker compose up --build`. The app is published on `WEB_PORT` (default 8000); MySQL is not published to the host. The compose stack starts MySQL, applies migrations, collects static assets, and runs Gunicorn. It is a local reference setup, not a substitute for production secret management, HTTPS termination, backups, or managed database operations.
+Copy `.env.example` to `.env`, replace the local passwords, then run `just docker-run` (or `docker compose up --build`). The app is published on `WEB_PORT` (default 8000); MySQL is not published to the host. The compose stack starts MySQL, applies migrations, collects static assets, and runs Gunicorn. It is a local reference setup, not a substitute for production secret management, HTTPS termination, backups, or managed database operations.
 
 ## Roles and administration
 

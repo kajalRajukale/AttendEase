@@ -10,6 +10,12 @@
   </div>
 </section>
 {% endfor %}
+{% if alerts %}
+<section class="panel-card mb-4" aria-labelledby="unread-alerts-title">
+  <div class="panel-heading"><div><p class="eyebrow">New for you</p><h2 id="unread-alerts-title" class="h5 mb-0">Unread alerts</h2></div></div>
+  <ul class="list-unstyled mb-0">{% for alert in alerts %}<li class="d-flex justify-content-between align-items-center gap-3 mb-2"><span>{{ alert.message }}</span><form method="post" action="{% url 'alert_read' alert.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary text-nowrap" type="submit">Mark as read</button></form></li>{% endfor %}</ul>
+</section>
+{% endif %}
 <section class="row g-3 g-xl-4 mb-4" aria-label="Attendance summary">
   <div class="col-12 col-md-6 col-xl-3"><article class="summary-card"><span class="summary-icon icon-blue"><i class="bi bi-percent" aria-hidden="true"></i></span><div><p>Overall attendance</p><strong>{% if attendance_percentage %}{{ attendance_percentage }}%{% elif attendance_percentage == 0 %}0%{% else %}—{% endif %}</strong><small>{{ attendance_attended|default:"0" }} of {{ attendance_total|default:"0" }} classes attended</small></div></article></div>
   <div class="col-12 col-md-6 col-xl-3"><article class="summary-card"><span class="summary-icon icon-green"><i class="bi bi-journal-check" aria-hidden="true"></i></span><div><p>Enrolled courses</p><strong>{{ courses_count|default:"0" }}</strong><small>Current term</small></div></article></div>

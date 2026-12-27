@@ -69,6 +69,13 @@ class AttendanceSessionForm(forms.ModelForm):
         self.fields["timetable_slot"].queryset = self.fields["timetable_slot"].queryset.filter(course__in=courses, is_active=True).select_related("course__subject")
         style_form(self)
 
+    def clean(self):
+        cleaned = super().clean()
+        room = cleaned.get("room")
+        if cleaned.get("requires_location") and room and (room.latitude is None or room.longitude is None):
+            self.add_error("room", "This room has no configured location, so it cannot be used for a location check.")
+        return cleaned
+
 
 class AttendanceSubmitForm(forms.Form):
     token = forms.CharField(widget=forms.HiddenInput())
@@ -122,7 +129,7 @@ class CorrectionRequestForm(forms.ModelForm):
 
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        records = AttendanceRecord.objects.select_related("session__course__subject")
+        records = AttendanceRecord.objects.filter(session__course__is_active=True).select_related("session__course__subject")
         if user and user.role == User.Role.STUDENT:
             records = records.filter(student=user)
         self.fields["record"].queryset = records.order_by("-submitted_at")

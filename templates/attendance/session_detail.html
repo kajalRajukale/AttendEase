@@ -2,6 +2,7 @@
 {% block title %}Attendance session · AttendEase{% endblock %}
 {% block content %}
 {% include "partials/page_header.html" with page_eyebrow="Live class session" page_title="Attendance session" page_subtitle="Share this server-generated QR code with students in your class." %}
+<p><a href="{% url 'attendance_session_list' %}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>All sessions</a></p>
 <div class="row g-4">
   <section class="col-12 col-lg-5"><div class="panel-card qr-panel">
     <div class="d-flex justify-content-between align-items-start gap-3"><div><p class="eyebrow">Session status</p><span class="badge text-bg-{{ session.status_class|default:'success' }}">{{ session.status_label|default:"Open" }}</span></div>{% if session.expires_at %}<div class="text-end"><span class="eyebrow d-block">Time remaining</span><strong class="countdown" data-countdown="{{ session.expires_at|date:'c' }}">Calculating…</strong></div>{% endif %}</div>
@@ -33,6 +34,7 @@
     <div class="panel-heading"><div><p class="eyebrow">Session details</p><h2 class="h5 mb-0">Check-in activity</h2></div><span class="badge text-bg-light">{{ attendance_records|length|default:"0" }} recorded</span></div>
     <dl class="detail-grid"><div><dt>Course</dt><dd>{{ session.course_name|default:"—" }}</dd></div><div><dt>Room</dt><dd>{{ session.room|default:"—" }}</dd></div><div><dt>Started</dt><dd>{{ session.started_at|date:"j M, g:i a"|default:"—" }}</dd></div><div><dt>Expires</dt><dd>{{ session.expires_at|date:"j M, g:i a"|default:"—" }}</dd></div></dl>
     {% if attendance_records %}<div class="table-responsive mt-4"><table class="table align-middle data-table mb-0"><caption class="visually-hidden">Students checked into this session</caption><thead><tr><th scope="col">Student</th><th scope="col">Check-in</th><th scope="col">Status</th></tr></thead><tbody>{% for record in attendance_records %}<tr><th scope="row">{{ record.student_name|default:record.student|default:"Student" }}</th><td>{{ record.submitted_at|date:"g:i a"|default:"—" }}</td><td><span class="badge text-bg-{{ record.status_class }}">{{ record.get_status_display }}</span></td></tr>{% endfor %}</tbody></table></div>{% else %}{% include "partials/empty_state.html" with empty_title="Waiting for check-ins" empty_text="Once students check in, their attendance will show up here." %}{% endif %}
+    {% if missing_students %}<h3 class="h6 mt-4">Not checked in ({{ missing_students|length }})</h3><ul class="mb-0">{% for student in missing_students %}<li>{{ student }}</li>{% endfor %}</ul>{% endif %}
     </div>
     <hr class="my-4">
     {% if session.is_open %}<details>

@@ -2,6 +2,15 @@
 {% block title %}Attendance history · AttendEase{% endblock %}
 {% block content %}
 {% include "partials/page_header.html" with page_eyebrow="Your records" page_title="Attendance history" page_subtitle="Review recorded attendance and follow up if something doesn't look right." %}
+{% if course_summaries %}
+<section class="panel-card mb-4" aria-labelledby="summary-title">
+  <div class="panel-heading"><div><p class="eyebrow">Finalized sessions</p><h2 id="summary-title" class="h5 mb-0">Attendance by course</h2></div></div>
+  <div class="table-responsive"><table class="table align-middle data-table mb-0"><caption class="visually-hidden">Attendance percentage by course</caption><thead><tr><th scope="col">Course</th><th scope="col">Attended</th><th scope="col">Percentage</th></tr></thead><tbody>
+    {% for item in course_summaries %}<tr><th scope="row">{{ item.course.subject.name }}</th><td>{{ item.attended }} of {{ item.total }}</td><td>{% if item.total %}{{ item.percentage }}%{% if item.at_risk %} <span class="badge text-bg-warning">Low attendance</span>{% endif %}{% else %}No records yet{% endif %}</td></tr>{% endfor %}
+    <tr><th scope="row">Overall</th><td>{{ overall.attended }} of {{ overall.total }}</td><td>{% if overall.total %}{{ overall.percentage }}%{% else %}No records yet{% endif %}</td></tr>
+  </tbody></table></div>
+</section>
+{% endif %}
 <section class="panel-card">
   <form method="get" class="filter-bar" role="search" aria-label="Filter attendance records">
     <div class="row g-3 align-items-end">

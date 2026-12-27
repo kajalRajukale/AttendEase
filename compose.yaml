@@ -23,11 +23,14 @@ services:
       DB_PROVIDER: mysql
       MYSQL_HOST: db
       MYSQL_PORT: 3306
-    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py ensure_cache_table && python manage.py collectstatic --noinput && gunicorn attendease.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"]
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py ensure_cache_table && python manage.py collectstatic --noinput && if [ -f certs/key.pem ]; then gunicorn attendease.wsgi:application --bind 0.0.0.0:8443 --certfile certs/cert.pem --keyfile certs/key.pem --workers 2 --timeout 60 & fi && exec gunicorn attendease.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60"]
     ports:
-      - "${WEB_PORT:-8000}:8000"
+      - "${WEB_PORT:-49000}:8000"
+      # HTTPS runs only when certs/ holds a certificate; `just docker-start` creates one.
+      - "${HTTPS_PORT:-49001}:8443"
     volumes:
       - media_data:/app/media
+      - ./certs:/app/certs:ro
     depends_on:
       db:
         condition: service_healthy
@@ -36,6 +39,20 @@ services:
       interval: 20s
       timeout: 5s
       retries: 5
+  scheduler:
+    build: .
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      DB_PROVIDER: mysql
+      MYSQL_HOST: db
+      MYSQL_PORT: 3306
+    # The first run waits a minute so that the web service can apply migrations.
+    command: ["sh", "-c", "while sleep 60; do python manage.py close_expired_sessions; done"]
+    depends_on:
+      db:
+        condition: service_healthy
 volumes:
   mysql_data:
   media_data:

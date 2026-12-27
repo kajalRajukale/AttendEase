@@ -1,4 +1,5 @@
 import os
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -30,6 +31,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "attendance.middleware.RequestLogMiddleware",
@@ -38,8 +40,6 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
-if not DEBUG:
-    MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
 
 ROOT_URLCONF = "attendease.urls"
 TEMPLATES = [
@@ -155,3 +155,10 @@ LOGGING = {
         "django.request": {"handlers": ["console"], "level": "WARNING", "propagate": False},
     },
 }
+
+if sys.argv[1:2] == ["test"]:
+    MIDDLEWARE.remove("whitenoise.middleware.WhiteNoiseMiddleware")  # It warns when collectstatic has not run.
+    # Tests provoke 403/404/429 responses on purpose; their logged tracebacks look like failures.
+    LOGGING["handlers"]["console"] = {"class": "logging.NullHandler"}
+    # The default hasher is slow by design, which only costs time for throwaway test accounts.
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]

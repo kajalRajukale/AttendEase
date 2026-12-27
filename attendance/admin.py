@@ -38,6 +38,19 @@ class AttendEaseModelAdmin(admin.ModelAdmin):
         return self.has_module_permission(request)
 
 
+class ReadOnlyModelAdmin(AttendEaseModelAdmin):
+    """Attendance data and decisions change only through the audited application workflows."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(User)
 class UserAdmin(DjangoUserAdmin):
     fieldsets = DjangoUserAdmin.fieldsets + (
@@ -125,31 +138,28 @@ class TimetableSlotAdmin(AttendEaseModelAdmin):
 
 
 @admin.register(AttendanceSession)
-class AttendanceSessionAdmin(AttendEaseModelAdmin):
+class AttendanceSessionAdmin(ReadOnlyModelAdmin):
     list_display = ("course", "teacher", "started_at", "expires_at", "status")
     list_filter = ("status", "course")
-    readonly_fields = ("nonce", "started_at", "closed_at")
 
 
 @admin.register(AttendanceRecord)
-class AttendanceRecordAdmin(AttendEaseModelAdmin):
+class AttendanceRecordAdmin(ReadOnlyModelAdmin):
     list_display = ("student", "session", "status", "source", "submitted_at", "location_verified")
     list_filter = ("status", "source", "location_verified")
     search_fields = ("student__username", "student__student_number", "session__course__subject__name")
 
 
 @admin.register(LeaveRequest)
-class LeaveRequestAdmin(AttendEaseModelAdmin):
+class LeaveRequestAdmin(ReadOnlyModelAdmin):
     list_display = ("student", "course", "start_date", "end_date", "status", "created_at")
     list_filter = ("status", "course")
-    readonly_fields = ("created_at", "decided_at")
 
 
 @admin.register(CorrectionRequest)
-class CorrectionRequestAdmin(AttendEaseModelAdmin):
+class CorrectionRequestAdmin(ReadOnlyModelAdmin):
     list_display = ("student", "record", "requested_status", "status", "created_at")
     list_filter = ("status", "requested_status")
-    readonly_fields = ("created_at", "decided_at")
 
 
 @admin.register(Alert)
@@ -159,28 +169,17 @@ class AlertAdmin(AttendEaseModelAdmin):
 
 
 @admin.register(ReportJob)
-class ReportJobAdmin(AttendEaseModelAdmin):
+class ReportJobAdmin(ReadOnlyModelAdmin):
     list_display = ("owner", "course", "format", "status", "created_at")
-    readonly_fields = ("created_at",)
 
 
 @admin.register(AuditEvent)
-class AuditEventAdmin(AttendEaseModelAdmin):
+class AuditEventAdmin(ReadOnlyModelAdmin):
     list_display = ("created_at", "actor", "action", "entity_type", "entity_id")
     list_filter = ("action", "entity_type")
     search_fields = ("actor__username", "entity_id")
-    readonly_fields = ("actor", "action", "entity_type", "entity_id", "metadata", "created_at")
-
-    def has_add_permission(self, request):
-        return False
-
-    def has_change_permission(self, request, obj=None):
-        return False
-
-    def has_delete_permission(self, request, obj=None):
-        return False
 
 
 admin.site.register(Enrollment, AttendEaseModelAdmin)
 admin.site.register(SystemSetting, AttendEaseModelAdmin)
-admin.site.register(AIInteraction, AttendEaseModelAdmin)
+admin.site.register(AIInteraction, ReadOnlyModelAdmin)

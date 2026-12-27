@@ -1,12 +1,14 @@
 from datetime import timedelta
 from io import StringIO
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.cache import cache
 from django.core.management import call_command
 from django.core.exceptions import ValidationError
+from django.db.models import ProtectedError
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -26,7 +28,7 @@ from attendance.models import (
     validate_evidence_file,
 )
 from attendance.services.attendance import attendance_summary, close_session, submit_attendance, verify_location
-from attendance.services.configuration import low_attendance_threshold, qr_ttl_seconds
+from attendance.services.configuration import gps_required_by_default, low_attendance_threshold, qr_ttl_seconds
 from attendance.services.qr import create_session_token, verify_session_token
 from attendance.services.reports import build_excel, build_pdf, report_totals
 from attendance.services.workflows import decide_correction, decide_leave
@@ -227,7 +229,8 @@ class AccessAndViewTests(CampusFixtureMixin, TestCase):
         self.client.force_login(self.student)
         token = create_session_token(self.session)
         response = self.client.get(reverse("attendance_submit"), {"token": token})
-        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "data-location-form")
+        self.assertContains(response, "data-latitude")
         response = self.client.post(reverse("attendance_submit"), {
             "token": token,
             "latitude": "12.97161",
@@ -352,6 +355,8 @@ class QrDeliveryTests(CampusFixtureMixin, TestCase):
         self.assertRedirects(response, link)
         page = self.client.get(link)
         self.assertContains(page, "ATTEND</button>")
+        # app.js holds back forms with this attribute until it has a location.
+        self.assertNotContains(page, "data-location-form")
         self.assertNotContains(page, ">Token<")
         self.assertContains(self.client.get(reverse("student_dashboard")), "Check-in is open")
         token = page.context["form"].initial["token"]
@@ -435,6 +440,142 @@ class CampusSetupTests(CampusFixtureMixin, TestCase):
                 response = self.client.get(url)
                 self.assertEqual(response.status_code, status)
                 response.close()
+
+
+class SpecificationTests(CampusFixtureMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+
+    def test_optional_location_is_recorded_but_never_blocks_checkin(self):
+        self.session.requires_location = False
+        self.session.save()
+        token = create_session_token(self.session)
+        with self.assertRaises(ValidationError):
+            submit_attendance(student=self.student, token=token, latitude="nan", longitude="10")
+        record = submit_attendance(student=self.student, token=token, latitude="13.01", longitude="77.59")
+        self.assertFalse(record.location_verified)
+        self.assertEqual(float(record.latitude), 13.01)
+
+    def test_sessions_are_finalized_only_once(self):
+        self.session.expires_at = timezone.now() - timedelta(seconds=1)
+        self.session.save()
+        LeaveRequest.objects.create(student=self.student, course=self.course, start_date=timezone.localdate(), end_date=timezone.localdate(), reason="Ill", status=LeaveRequest.State.APPROVED)
+        output = StringIO()
+        call_command("close_expired_sessions", stdout=output)
+        call_command("close_expired_sessions", stdout=output)
+        self.assertIn("Expired 1 ", output.getvalue())
+        self.assertIn("Expired 0 ", output.getvalue())
+        close_session(self.session, self.teacher)  # self.session is stale and still says "open"
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, AttendanceSession.State.EXPIRED)
+        self.assertEqual(self.session.records.get(student=self.student).status, AttendanceRecord.Status.EXCUSED)
+        self.assertEqual(self.session.records.get(student=self.other_student).status, AttendanceRecord.Status.ABSENT)
+        self.assertEqual(AuditEvent.objects.filter(entity_id=str(self.session.pk)).count(), 1)
+
+    def test_audit_events_resist_bulk_changes_and_account_deletion(self):
+        AuditEvent.objects.create(actor=self.student, action="x", entity_type="User")
+        with self.assertRaises(ValidationError):
+            AuditEvent.objects.all().delete()
+        with self.assertRaises(ValidationError):
+            AuditEvent.objects.update(action="y")
+        with self.assertRaises(ProtectedError):
+            self.student.delete()
+
+    def test_admin_login_uses_the_rate_limited_page_and_is_audited(self):
+        response = self.client.get("/admin/login/?next=/admin/")
+        self.assertRedirects(response, reverse("login") + "?next=/admin/")
+        self.client.post(reverse("login"), {"username": "admin", "password": "StrongPass123!"})
+        self.client.post(reverse("admin:logout"))
+        self.assertEqual(list(AuditEvent.objects.filter(actor=self.admin).order_by("pk").values_list("action", flat=True)), ["auth.login", "auth.logout"])
+
+    def test_admin_cannot_edit_attendance_outside_the_workflows(self):
+        record = AttendanceRecord.objects.create(session=self.session, student=self.student)
+        self.client.force_login(self.admin)
+        url = reverse("admin:attendance_attendancerecord_change", args=[record.pk])
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(self.client.post(url, {"status": "absent"}).status_code, 403)
+        for model in ("attendancesession", "leaverequest", "correctionrequest", "reportjob", "auditevent", "aiinteraction"):
+            self.assertEqual(self.client.get(reverse(f"admin:attendance_{model}_changelist")).status_code, 200)
+            self.assertEqual(self.client.get(reverse(f"admin:attendance_{model}_add")).status_code, 403)
+
+    def test_student_sees_course_summary_and_can_dismiss_alert(self):
+        close_session(self.session, self.teacher)
+        self.client.force_login(self.student)
+        self.assertContains(self.client.get(reverse("attendance_history")), "Low attendance")
+        self.client.get(reverse("student_dashboard"))
+        alert = self.student.alerts.get()
+        self.assertContains(self.client.get(reverse("student_dashboard")), alert.message)
+        url = reverse("alert_read", args=[alert.pk])
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.client.post(url)
+        self.assertNotContains(self.client.get(reverse("student_dashboard")), alert.message)
+        self.client.force_login(self.other_student)
+        self.assertEqual(self.client.post(url).status_code, 404)
+
+    def test_dashboards_count_all_pending_requests_and_show_audit(self):
+        for _ in range(9):
+            LeaveRequest.objects.create(student=self.student, course=self.course, start_date=timezone.localdate(), end_date=timezone.localdate(), reason="Ill")
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse("admin_dashboard"))
+        self.assertContains(page, "<strong>9</strong>")
+        self.assertContains(page, "auth.login")
+        self.client.force_login(self.teacher)
+        self.assertContains(self.client.get(reverse("teacher_dashboard")), "2 students in total")
+
+    def test_gps_default_can_be_switched_off_and_needs_a_located_room(self):
+        SystemSetting.objects.create(key=SystemSetting.Key.GPS_REQUIRED, value="true")
+        self.client.force_login(self.teacher)
+        url = reverse("attendance_session_create")
+        self.assertTrue(self.client.get(url).context["form"]["requires_location"].value())
+        room = Room.objects.create(name="No location")
+        data = {"course": self.course.pk, "room": room.pk, "duration_minutes": 5}
+        self.assertContains(self.client.post(url, {**data, "requires_location": "on"}), "no configured location")
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        self.assertFalse(AttendanceSession.objects.get(room=room).requires_location)
+
+    def test_session_overview_lists_own_sessions_and_links_to_details(self):
+        AttendanceRecord.objects.create(session=self.session, student=self.student)
+        url, detail = reverse("attendance_session_list"), reverse("attendance_session_detail", args=[self.session.pk])
+        for user in (self.teacher, self.admin):
+            self.client.force_login(user)
+            page = self.client.get(url)
+            self.assertContains(page, detail)
+            self.assertContains(page, "1 / 2")
+        self.assertContains(self.client.get(detail), "Not checked in (1)")
+        self.client.force_login(User.objects.create_user(username="other", email="other@example.edu", password="x", role=User.Role.TEACHER))
+        self.assertNotContains(self.client.get(url), detail)
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_invalid_boolean_override_falls_back_to_environment(self):
+        SystemSetting.objects.create(key=SystemSetting.Key.GPS_REQUIRED, value="maybe")
+        with override_settings(ATTENDANCE_GPS_REQUIRED=True):
+            self.assertTrue(gps_required_by_default())
+
+    def test_inactive_course_records_cannot_be_corrected(self):
+        record = AttendanceRecord.objects.create(session=self.session, student=self.student)
+        CourseOffering.objects.update(is_active=False)
+        self.client.force_login(self.student)
+        self.client.post(reverse("correction_create"), {"record": record.pk, "requested_status": "late", "reason": "x"})
+        self.assertFalse(CorrectionRequest.objects.exists())
+
+    def test_failed_report_is_recorded(self):
+        self.client.force_login(self.student)
+        with patch("attendance.views.build_pdf", side_effect=RuntimeError("boom")), self.assertLogs("django.request", "ERROR"):
+            self.assertRedirects(self.client.post(reverse("report_create"), {"format": "pdf"}), reverse("report_list"))
+        self.assertEqual(self.student.report_jobs.get().status, "failed")
+
+    @override_settings(PARENT_EMAIL_NOTIFICATIONS=True, EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend", EMAIL_HOST="smtp.test")
+    def test_parent_email_failure_does_not_block_the_dashboard(self):
+        self.student.parent_email = "parent@example.edu"
+        self.student.save()
+        close_session(self.session, self.teacher)
+        self.client.force_login(self.student)
+        with patch("attendance.services.integrations.send_mail", side_effect=OSError("down")) as send:
+            self.assertEqual(self.client.get(reverse("student_dashboard")).status_code, 200)
+        send.assert_called_once()
+        self.assertIsNone(self.student.alerts.get().delivered_at)
 
 
 class SeedDemoTests(TestCase):

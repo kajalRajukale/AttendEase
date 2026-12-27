@@ -350,13 +350,24 @@ class AIInteraction(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class AuditEventQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError("Audit events are immutable.")
+
+    def delete(self):
+        raise ValidationError("Audit events are immutable.")
+
+
 class AuditEvent(models.Model):
-    actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="audit_events")
+    # PROTECT: deleting an account must not rewrite its audit trail. Deactivate the account instead.
+    actor = models.ForeignKey(User, on_delete=models.PROTECT, null=True, blank=True, related_name="audit_events")
     action = models.CharField(max_length=80, db_index=True)
     entity_type = models.CharField(max_length=80)
     entity_id = models.CharField(max_length=80, blank=True)
     metadata = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    objects = AuditEventQuerySet.as_manager()
 
     class Meta:
         ordering = ["-created_at"]

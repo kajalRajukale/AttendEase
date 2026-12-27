@@ -3,9 +3,9 @@
 {% block content %}
 {% include "partials/page_header.html" with page_eyebrow="Teacher workspace" page_title="Class overview" page_subtitle="Manage today's sessions and follow up on class attendance." %}
 <section class="row g-3 g-xl-4 mb-4" aria-label="Teaching summary">
-  <div class="col-12 col-md-4"><article class="summary-card"><span class="summary-icon icon-blue"><i class="bi bi-book" aria-hidden="true"></i></span><div><p>Assigned courses</p><strong>{{ courses_count|default:"0" }}</strong><small>In your teaching schedule</small></div></article></div>
+  <div class="col-12 col-md-4"><article class="summary-card"><span class="summary-icon icon-blue"><i class="bi bi-book" aria-hidden="true"></i></span><div><p>Assigned courses</p><strong>{{ courses_count|default:"0" }}</strong><small>{{ student_count }} student{{ student_count|pluralize }} in total</small></div></article></div>
   <div class="col-12 col-md-4"><article class="summary-card"><span class="summary-icon icon-green"><i class="bi bi-calendar-check" aria-hidden="true"></i></span><div><p>Sessions today</p><strong>{{ today_sessions|length|default:"0" }}</strong><small>Started today</small></div></article></div>
-  <div class="col-12 col-md-4"><article class="summary-card"><span class="summary-icon icon-amber"><i class="bi bi-clipboard2-pulse" aria-hidden="true"></i></span><div><p>Requests to review</p><strong>{{ pending_corrections|length|default:"0" }}</strong><small>Attendance corrections</small></div></article></div>
+  <div class="col-12 col-md-4"><article class="summary-card"><span class="summary-icon icon-amber"><i class="bi bi-clipboard2-pulse" aria-hidden="true"></i></span><div><p>Requests to review</p><strong>{{ pending_correction_count }}</strong><small>Attendance corrections</small></div></article></div>
 </section>
 <section class="panel-card mb-4" aria-labelledby="sessions-title">
   <div class="panel-heading"><div><p class="eyebrow">Check-in</p><h2 id="sessions-title" class="h5 mb-0">Today's sessions</h2></div><a class="btn btn-primary btn-sm" href="{% url 'attendance_session_create' %}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Start a session</a></div>

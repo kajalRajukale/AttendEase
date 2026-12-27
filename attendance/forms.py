@@ -42,8 +42,6 @@ class UserLoginForm(AuthenticationForm):
 
 
 class AttendanceSessionForm(forms.ModelForm):
-    duration_minutes = forms.IntegerField(min_value=1, max_value=30, help_text="QR expires after this many minutes.")
-
     class Meta:
         model = AttendanceSession
         fields = ["course", "room", "timetable_slot", "requires_location"]
@@ -55,14 +53,20 @@ class AttendanceSessionForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.user = user
         from attendance.services.configuration import gps_required_by_default, qr_ttl_seconds
-        self.fields["duration_minutes"].initial = max(1, min(30, round(qr_ttl_seconds() / 60)))
+        max_minutes = qr_ttl_seconds() // 60
+        self.fields["duration_minutes"] = forms.IntegerField(
+            min_value=1,
+            max_value=max_minutes,
+            initial=max_minutes,
+            help_text=f"QR expires after this many minutes. The maximum set by your institution is {max_minutes}.",
+        )
         self.fields["requires_location"].initial = gps_required_by_default()
         courses = CourseOffering.objects.filter(is_active=True)
         if user and user.role == User.Role.TEACHER and not user.is_superuser:
             courses = courses.filter(teacher=user)
         self.fields["course"].queryset = courses.select_related("subject")
         self.fields["room"].queryset = Room.objects.order_by("name")
-        self.fields["timetable_slot"].queryset = self.fields["timetable_slot"].queryset.select_related("course")
+        self.fields["timetable_slot"].queryset = self.fields["timetable_slot"].queryset.filter(course__in=courses, is_active=True).select_related("course__subject")
         style_form(self)
 
 

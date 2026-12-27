@@ -180,6 +180,7 @@ class AttendanceSession(models.Model):
     closed_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=12, choices=State.choices, default=State.OPEN, db_index=True)
     requires_location = models.BooleanField(default=False)
+    qr_sent_at = models.DateTimeField(null=True, blank=True, editable=False)
     nonce = models.UUIDField(default=uuid.uuid4, editable=False)
 
     class Meta:
@@ -227,6 +228,15 @@ class AttendanceRecord(models.Model):
         ordering = ["-submitted_at"]
         constraints = [models.UniqueConstraint(fields=["session", "student"], name="unique_attendance_per_session")]
         indexes = [models.Index(fields=["student", "submitted_at"]), models.Index(fields=["session", "status"])]
+
+    @property
+    def status_class(self):
+        return {"present": "success", "late": "warning", "absent": "danger"}.get(self.status, "secondary")
+
+    @property
+    def correction_status(self):
+        latest = next(iter(self.correction_requests.all()), None)
+        return latest.get_status_display() if latest else ""
 
     def __str__(self):
         return f"{self.student} · {self.session} · {self.get_status_display()}"

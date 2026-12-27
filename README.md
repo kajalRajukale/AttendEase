@@ -10,6 +10,8 @@ Both ways need a `.env` (copy `.env.example`) and use `WEB_PORT` (default 8000),
 | --- | --- | --- |
 | Build | `just app-build` (dependencies and migrations) | `just docker-build` |
 | Start | `just app-start` | `just docker-start` (background) or `just docker-run` (foreground, with logs) |
+| Start for phones on the same Wi-Fi | `just app-start-lan` | set `PUBLIC_BASE_URL` and `DJANGO_ALLOWED_HOSTS` in `.env` |
+| Add demo people and courses | `just seed` | `just docker-seed` |
 | Stop | Ctrl+C | `just docker-stop` (keeps data) |
 | Open in browser | http://localhost:8000 | `just docker-open` |
 | Rebuild without cache | | `just docker-rebuild` |
@@ -33,7 +35,19 @@ For a quick isolated test run, run `DB_PROVIDER=sqlite python manage.py test`; D
 
 Copy `.env.example` to `.env`, replace the local passwords, then run `just docker-run` (or `docker compose up --build`). The app is published on `WEB_PORT` (default 8000); MySQL is not published to the host. The compose stack starts MySQL, applies migrations, collects static assets, and runs Gunicorn. It is a local reference setup, not a substitute for production secret management, HTTPS termination, backups, or managed database operations.
 
+## Taking attendance with a QR code
+
+1. The teacher opens **Take attendance** for a class on their dashboard (or **Start a session**) and creates the session.
+2. The session page shows the QR code. The teacher can project it, or press **Send QR code to students**. That puts it on the dashboard of every enrolled student who has not checked in, and emails it if SMTP is configured (`EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend` and the `EMAIL_*` values).
+3. The student scans the code, signs in if needed, and presses **ATTEND**. The teacher's page updates every few seconds.
+
+Phones cannot open `localhost`. Use `just app-start-lan`, or set `PUBLIC_BASE_URL` to an address they can reach. A sent QR code can be used from anywhere until it expires; turn on **Requires location** for proof of presence. Browsers only share location over HTTPS (or on localhost), so location checks need an HTTPS address.
+
 ## Roles and administration
+
+The admin dashboard links to the lists and forms for students, teachers, admins, and courses with their enrollments.
+
+`seed_demo` adds two admins, three teachers, ten students, and three courses with a daily timetable. It keeps existing accounts and their passwords; `--reset-passwords` gives all demo accounts the new password.
 
 Accounts are created by authorized staff in Django Admin (`/admin/`). Assign the `student`, `teacher`, or `admin` role. Admins manage departments, subjects, rooms, course offerings, enrollments, and timetable slots there. Teachers may start sessions only for their own courses. Students can view only their own attendance and submit requests only for enrolled courses.
 

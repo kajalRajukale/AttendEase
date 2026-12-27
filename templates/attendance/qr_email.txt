@@ -1,0 +1,7 @@
+{% autoescape off %}Hello {{ student.first_name|default:student.username }},
+
+{{ session.course.subject.name }} ({{ session.room }}) is open for attendance until {{ session.expires_at|date:"g:i a" }}.
+
+Open this link, sign in, and press ATTEND:
+{{ url }}
+{% endautoescape %}

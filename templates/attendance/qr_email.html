@@ -1,0 +1,5 @@
+<p>Hello {{ student.first_name|default:student.username }},</p>
+<p><strong>{{ session.course.subject.name }}</strong> ({{ session.room }}) is open for attendance until {{ session.expires_at|date:"g:i a" }}.</p>
+<p>Scan this QR code with your phone, sign in, and press <strong>ATTEND</strong>:</p>
+<p><img src="cid:qr" alt="Attendance QR code" width="280" height="280"></p>
+<p>Reading this on your phone? <a href="{{ url }}">Open the check-in page</a>.</p>

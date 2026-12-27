@@ -76,6 +76,25 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
+  document.querySelectorAll("[data-live-refresh]").forEach((element) => {
+    const timer = window.setInterval(async () => {
+      try {
+        const response = await fetch(window.location.href, { credentials: "same-origin" });
+        if (!response.ok) return;
+        const page = new DOMParser().parseFromString(await response.text(), "text/html");
+        const fresh = page.getElementById(element.id);
+        if (fresh?.hasAttribute("data-live-refresh")) {
+          element.innerHTML = fresh.innerHTML;
+        } else {
+          window.clearInterval(timer);
+          window.location.reload();
+        }
+      } catch {
+        // Offline for a moment; the next tick tries again.
+      }
+    }, 5000);
+  });
+
   document.querySelectorAll("form.needs-validation").forEach((form) => {
     form.addEventListener("submit", (event) => {
       if (!form.checkValidity()) {
@@ -84,30 +103,30 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       form.classList.add("was-validated");
     });
+  });
 
-    document.querySelectorAll("[data-assistant-form]").forEach((form) => {
-      form.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        const result = document.querySelector("[data-assistant-result]");
-        const button = form.querySelector('button[type="submit"]');
-        if (button) button.disabled = true;
-        if (result) result.textContent = "Preparing an advisory summary…";
-        try {
-          const response = await fetch(form.action, {
-            method: "POST",
-            body: new FormData(form),
-            headers: { "X-Requested-With": "XMLHttpRequest" },
-            credentials: "same-origin",
-          });
-          const payload = await response.json();
-          if (!response.ok) throw new Error(payload.detail || "The assistant is unavailable.");
-          if (result) result.textContent = payload.summary;
-        } catch {
-          if (result) result.textContent = "The assistant is unavailable right now. Please use the attendance totals shown above.";
-        } finally {
-          if (button) button.disabled = false;
-        }
-      });
+  document.querySelectorAll("[data-assistant-form]").forEach((form) => {
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const result = document.querySelector("[data-assistant-result]");
+      const button = form.querySelector('button[type="submit"]');
+      if (button) button.disabled = true;
+      if (result) result.textContent = "Preparing an advisory summary…";
+      try {
+        const response = await fetch(form.action, {
+          method: "POST",
+          body: new FormData(form),
+          headers: { "X-Requested-With": "XMLHttpRequest" },
+          credentials: "same-origin",
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.detail || "The assistant is unavailable.");
+        if (result) result.textContent = payload.summary;
+      } catch {
+        if (result) result.textContent = "The assistant is unavailable right now. Please use the attendance totals shown above.";
+      } finally {
+        if (button) button.disabled = false;
+      }
     });
   });
 });

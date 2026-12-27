@@ -44,7 +44,7 @@ class UserAdmin(DjangoUserAdmin):
         ("AttendEase profile", {"fields": ("role", "phone", "parent_email", "student_number")}),
     )
     add_fieldsets = DjangoUserAdmin.add_fieldsets + (
-        ("AttendEase profile", {"fields": ("email", "role", "phone", "parent_email", "student_number")}),
+        ("AttendEase profile", {"fields": ("email", "first_name", "last_name", "role", "phone", "parent_email", "student_number")}),
     )
     list_display = ("username", "email", "first_name", "last_name", "role", "is_active")
     list_filter = ("role", "is_active", "is_staff")
@@ -97,9 +97,25 @@ class CourseOfferingAdmin(AttendEaseModelAdmin):
 
     class EnrollmentInline(admin.TabularInline):
         model = Enrollment
-        extra = 0
+        extra = 3
+
+        # Without these, admins who are not superusers do not see the enrollment rows.
+        def has_view_permission(self, request, obj=None):
+            return request.user.is_active and (request.user.is_superuser or request.user.role == User.Role.ADMIN)
+
+        has_add_permission = has_change_permission = has_delete_permission = has_view_permission
+
+        def formfield_for_foreignkey(self, db_field, request, **kwargs):
+            if db_field.name == "student":
+                kwargs["queryset"] = User.objects.filter(role=User.Role.STUDENT).order_by("last_name", "first_name")
+            return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     inlines = [EnrollmentInline]
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "teacher":
+            kwargs["queryset"] = User.objects.filter(role=User.Role.TEACHER).order_by("last_name", "first_name")
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
 @admin.register(TimetableSlot)

@@ -9,6 +9,16 @@
   <div class="col-12 col-sm-6 col-xl-3"><article class="summary-card"><span class="summary-icon icon-amber"><i class="bi bi-inbox" aria-hidden="true"></i></span><div><p>Leave requests</p><strong>{{ pending_leaves|length|default:"0" }}</strong><small>Waiting for a decision</small></div></article></div>
   <div class="col-12 col-sm-6 col-xl-3"><article class="summary-card"><span class="summary-icon icon-red"><i class="bi bi-clipboard2-pulse" aria-hidden="true"></i></span><div><p>Corrections</p><strong>{{ pending_corrections|length|default:"0" }}</strong><small>Waiting for review</small></div></article></div>
 </section>
+<section class="panel-card mb-4" aria-labelledby="people-title">
+  <div class="panel-heading"><div><p class="eyebrow">Campus setup</p><h2 id="people-title" class="h5 mb-0">People and courses</h2></div></div>
+  {% url 'admin:attendance_user_changelist' as people_url %}{% url 'admin:attendance_user_add' as add_person_url %}
+  <div class="table-responsive"><table class="table align-middle data-table mb-0"><caption class="visually-hidden">Manage people and courses</caption><thead><tr><th scope="col">Item</th><th scope="col">Active</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
+    <tr><th scope="row">Students</th><td>{{ student_count }}</td><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{{ people_url }}?role__exact=student">Manage<span class="visually-hidden"> students</span></a> <a class="btn btn-sm btn-primary" href="{{ add_person_url }}?role=student">Add student</a></td></tr>
+    <tr><th scope="row">Teachers</th><td>{{ teacher_count }}</td><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{{ people_url }}?role__exact=teacher">Manage<span class="visually-hidden"> teachers</span></a> <a class="btn btn-sm btn-primary" href="{{ add_person_url }}?role=teacher">Add teacher</a></td></tr>
+    <tr><th scope="row">Admins</th><td>{{ admin_count }}</td><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{{ people_url }}?role__exact=admin">Manage<span class="visually-hidden"> admins</span></a> <a class="btn btn-sm btn-primary" href="{{ add_person_url }}?role=admin">Add admin</a></td></tr>
+    <tr><th scope="row">Courses and enrollments</th><td>{{ course_count }}</td><td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{% url 'admin:attendance_courseoffering_changelist' %}">Manage<span class="visually-hidden"> courses</span></a> <a class="btn btn-sm btn-primary" href="{% url 'admin:attendance_courseoffering_add' %}">Add course</a></td></tr>
+  </tbody></table></div>
+</section>
 <div class="row g-4">
   <section class="col-12 col-xl-8"><div class="panel-card h-100">
     <div class="panel-heading"><div><p class="eyebrow">Campus activity</p><h2 class="h5 mb-0">Recent attendance sessions</h2></div><a class="btn btn-sm btn-outline-primary" href="{% url 'report_list' %}">View reports</a></div>

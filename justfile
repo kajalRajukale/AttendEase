@@ -31,10 +31,19 @@ app-build: install-requirements migrate
 app-start port=web_port:
 	{{manage}} runserver {{port}}
 
+# Start the server for phones on the same Wi-Fi, so they can open scanned QR codes (trusted networks only)
+[group('app')]
+app-start-lan port=web_port:
+	#!/usr/bin/env bash
+	set -euo pipefail
+	ip=$(ipconfig getifaddr en0 || ipconfig getifaddr en1) || { echo "No Wi-Fi or LAN address found." >&2; exit 1; }
+	echo "Open http://$ip:{{port}} (also on this computer)"
+	DJANGO_ALLOWED_HOSTS="localhost,127.0.0.1,$ip" PUBLIC_BASE_URL="http://$ip:{{port}}" {{manage}} runserver 0.0.0.0:{{port}}
+
 alias serve := app-start
 alias run := app-start
 
-# Fill the database with a demo campus, e.g. just seed --password <password>
+# Add demo admins, teachers, students and courses, e.g. just seed --password <password>
 [group('app')]
 seed *args:
 	{{manage}} seed_demo {{args}}
@@ -68,6 +77,11 @@ docker-stop:
 [group('docker')]
 docker-run:
 	docker compose up --build
+
+# Add the demo campus to the running Docker stack, e.g. just docker-seed --password <password>
+[group('docker')]
+docker-seed *args:
+	docker compose exec web python manage.py seed_demo {{args}}
 
 # Open the Docker app in the browser
 [group('docker')]

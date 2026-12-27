@@ -2,6 +2,14 @@
 {% block title %}Student dashboard · AttendEase{% endblock %}
 {% block content %}
 {% include "partials/page_header.html" with page_eyebrow="Student workspace" page_title="Your attendance" page_subtitle="A quick view of your classes, attendance, and next steps." %}
+{% for session in open_checkins %}
+<section class="panel-card mb-4" aria-label="Open check-in for {{ session.course.subject.name }}">
+  <div class="row align-items-center g-3">
+    <div class="col-12 col-md-auto text-center"><img src="{{ session.qr_code_url }}" alt="QR code to check in to {{ session.course.subject.name }}" width="180" height="180"></div>
+    <div class="col"><p class="eyebrow">Check-in is open</p><h2 class="h5">{{ session.course.subject.name }}</h2><p class="text-secondary">{{ session.room }} · <span data-countdown="{{ session.expires_at|date:'c' }}">until {{ session.expires_at|date:"g:i a" }}</span></p><p>Scan the QR code with your phone, or continue on this device.</p><a class="btn btn-primary" href="{{ session.checkin_url }}">Open check-in</a></div>
+  </div>
+</section>
+{% endfor %}
 <section class="row g-3 g-xl-4 mb-4" aria-label="Attendance summary">
   <div class="col-12 col-md-6 col-xl-3"><article class="summary-card"><span class="summary-icon icon-blue"><i class="bi bi-percent" aria-hidden="true"></i></span><div><p>Overall attendance</p><strong>{% if attendance_percentage %}{{ attendance_percentage }}%{% elif attendance_percentage == 0 %}0%{% else %}—{% endif %}</strong><small>{{ attendance_attended|default:"0" }} of {{ attendance_total|default:"0" }} classes attended</small></div></article></div>
   <div class="col-12 col-md-6 col-xl-3"><article class="summary-card"><span class="summary-icon icon-green"><i class="bi bi-journal-check" aria-hidden="true"></i></span><div><p>Enrolled courses</p><strong>{{ courses_count|default:"0" }}</strong><small>Current term</small></div></article></div>

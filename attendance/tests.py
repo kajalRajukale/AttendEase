@@ -1,7 +1,11 @@
 from datetime import timedelta
+from io import StringIO
 from tempfile import TemporaryDirectory
 
 from django.contrib.auth import get_user_model
+from django.core import mail
+from django.core.cache import cache
+from django.core.management import call_command
 from django.core.exceptions import ValidationError
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
@@ -320,3 +324,129 @@ class EmailAndUploadTests(CampusFixtureMixin, TestCase):
         setting = SystemSetting(key=SystemSetting.Key.QR_TTL, value="30")
         with self.assertRaises(ValidationError):
             setting.full_clean()
+
+
+class QrDeliveryTests(CampusFixtureMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        self.session.requires_location = False
+        self.session.save()
+        self.send_url = reverse("attendance_session_send", args=[self.session.pk])
+
+    @override_settings(PUBLIC_BASE_URL="http://campus.test:8000")
+    def test_teacher_sends_qr_and_student_attends(self):
+        self.client.force_login(self.student)
+        self.assertNotContains(self.client.get(reverse("student_dashboard")), "Check-in is open")
+        self.client.force_login(self.teacher)
+        self.assertRedirects(self.client.post(self.send_url), reverse("attendance_session_detail", args=[self.session.pk]))
+        self.assertEqual({m.to[0] for m in mail.outbox}, {self.student.email, self.other_student.email})
+        self.assertIn("http://campus.test:8000/attendance/check-in/?token=", mail.outbox[0].body)
+        self.assertIn("Content-ID: <qr>", mail.outbox[0].message().as_string())
+
+        # The scanned link sends a signed-out student to the login page and back.
+        link = next(line for line in mail.outbox[0].body.splitlines() if line.startswith("http")).removeprefix("http://campus.test:8000")
+        self.client.logout()
+        login = self.client.get(link)
+        response = self.client.post(login.url, {"username": "student", "password": "StrongPass123!", "next": link})
+        self.assertRedirects(response, link)
+        page = self.client.get(link)
+        self.assertContains(page, "ATTEND</button>")
+        self.assertNotContains(page, ">Token<")
+        self.assertContains(self.client.get(reverse("student_dashboard")), "Check-in is open")
+        token = page.context["form"].initial["token"]
+        self.assertRedirects(self.client.post(reverse("attendance_submit"), {"token": token}), reverse("attendance_history"))
+        self.assertEqual(self.session.records.get(student=self.student).status, AttendanceRecord.Status.PRESENT)
+        self.assertNotContains(self.client.get(reverse("student_dashboard")), "Check-in is open")
+        self.assertRedirects(self.client.get(link), reverse("attendance_history"))
+
+        # Sending again only reaches the student who is still missing.
+        mail.outbox.clear()
+        self.client.force_login(self.teacher)
+        self.client.post(self.send_url)
+        self.assertEqual([m.to for m in mail.outbox], [[self.other_student.email]])
+
+    def test_only_the_course_teacher_can_send_and_only_while_open(self):
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.post(self.send_url).status_code, 403)
+        self.client.force_login(User.objects.create_user(username="other", email="other@example.edu", password="x", role=User.Role.TEACHER))
+        self.assertEqual(self.client.post(self.send_url).status_code, 403)
+        close_session(self.session, self.teacher)
+        self.client.force_login(self.teacher)
+        self.client.post(self.send_url)
+        self.session.refresh_from_db()
+        self.assertIsNone(self.session.qr_sent_at)
+        self.assertEqual(mail.outbox, [])
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend")
+    def test_send_without_email_configuration_says_so(self):
+        self.client.force_login(self.teacher)
+        self.assertContains(self.client.post(self.send_url, follow=True), "email is not configured")
+        self.session.refresh_from_db()
+        self.assertIsNotNone(self.session.qr_sent_at)
+
+    def test_session_page_shows_real_status_of_absent_students(self):
+        close_session(self.session, self.teacher)
+        self.client.force_login(self.teacher)
+        page = self.client.get(reverse("attendance_session_detail", args=[self.session.pk]))
+        self.assertContains(page, ">Absent</span>", count=2)
+        self.assertNotContains(page, ">Present</span>")
+
+    def test_rate_limit_counts_students_not_the_shared_campus_ip(self):
+        for _ in range(12):
+            self.client.force_login(self.student)
+            self.assertEqual(self.client.post(reverse("attendance_submit"), {"token": "bad"}).status_code, 302)
+        self.assertEqual(self.client.post(reverse("attendance_submit"), {"token": "bad"}).status_code, 429)
+        self.client.force_login(self.other_student)
+        self.assertEqual(self.client.post(reverse("attendance_submit"), {"token": "bad"}).status_code, 302)
+
+    def test_login_is_limited_per_account(self):
+        for _ in range(10):
+            self.assertEqual(self.client.post(reverse("login"), {"username": "student", "password": "bad"}).status_code, 200)
+        self.assertEqual(self.client.post(reverse("login"), {"username": "Student", "password": "bad"}).status_code, 429)
+        self.assertEqual(self.client.post(reverse("login"), {"username": "student2", "password": "bad"}).status_code, 200)
+
+
+class CampusSetupTests(CampusFixtureMixin, TestCase):
+    def test_admin_without_superuser_can_add_people_and_enroll_students(self):
+        registrar = User.objects.create_user(username="registrar", email="registrar@example.edu", password="x", role=User.Role.ADMIN)
+        self.client.force_login(registrar)
+        self.assertContains(self.client.get(reverse("admin_dashboard")), "Add teacher")
+        form = self.client.get(reverse("admin:attendance_user_add") + "?role=teacher")
+        self.assertContains(form, '<option value="teacher" selected>')
+        response = self.client.post(reverse("admin:attendance_user_add"), {
+            "username": "newteacher", "usable_password": "true", "password1": "StrongPass123!", "password2": "StrongPass123!",
+            "email": "newteacher@example.edu", "first_name": "New", "last_name": "Teacher", "role": "teacher",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(User.objects.get(username="newteacher").role, User.Role.TEACHER)
+        self.assertContains(self.client.get(reverse("admin:attendance_courseoffering_change", args=[self.course.pk])), "enrollments-0-student")
+
+    def test_leave_evidence_is_limited_to_student_and_reviewers(self):
+        from django.core.files.base import ContentFile
+
+        with TemporaryDirectory() as media_dir, override_settings(MEDIA_ROOT=media_dir):
+            today = timezone.localdate()
+            leave = LeaveRequest(student=self.student, course=self.course, start_date=today, end_date=today, reason="Ill")
+            leave.evidence.save("note.pdf", ContentFile(b"%PDF-1.4"))
+            url = reverse("leave_evidence", args=[leave.pk])
+            for user, status in ((self.student, 200), (self.teacher, 200), (self.other_student, 403)):
+                self.client.force_login(user)
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, status)
+                response.close()
+
+
+class SeedDemoTests(TestCase):
+    def test_seed_demo_is_repeatable_and_gives_each_teacher_a_class_today(self):
+        call_command("seed_demo", password="DemoPass-12345", stdout=StringIO())
+        call_command("seed_demo", password="Another-12345", stdout=StringIO())
+        demo = User.objects.filter(username__startswith="demo-")
+        self.assertEqual([demo.filter(role=role).count() for role in ("admin", "teacher", "student")], [2, 3, 10])
+        teacher = demo.get(username="demo-teacher2")
+        self.assertTrue(teacher.check_password("DemoPass-12345"))
+        self.client.force_login(teacher)
+        page = self.client.get(reverse("teacher_dashboard"))
+        self.assertContains(page, "Take attendance")
+        slot = page.context["today_slots"][0]
+        self.assertContains(self.client.get(reverse("attendance_session_create"), {"slot": slot.pk}), f'<option value="{slot.pk}" selected>')

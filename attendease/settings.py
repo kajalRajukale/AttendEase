@@ -158,6 +158,11 @@ LOGGING = {
 
 if sys.argv[1:2] == ["test"]:
     MIDDLEWARE.remove("whitenoise.middleware.WhiteNoiseMiddleware")  # It warns when collectstatic has not run.
+    # Tests use plain HTTP and must not depend on production settings in .env, collected files or a public address.
+    SECURE_SSL_REDIRECT = False
+    PUBLIC_BASE_URL = ""
+    STORAGES["staticfiles"]["BACKEND"] = "django.contrib.staticfiles.storage.StaticFilesStorage"
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "attendease-test"}}
     # Tests provoke 403/404/429 responses on purpose; their logged tracebacks look like failures.
     LOGGING["handlers"]["console"] = {"class": "logging.NullHandler"}
     # The default hasher is slow by design, which only costs time for throwaway test accounts.

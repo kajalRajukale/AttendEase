@@ -6,7 +6,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.cache import cache
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.core.exceptions import ValidationError
 from django.db.models import ProtectedError
 from django.test import Client, TestCase, override_settings
@@ -632,3 +632,29 @@ class SeedDemoTests(TestCase):
         self.assertContains(page, "Take attendance")
         slot = page.context["today_slots"][0]
         self.assertContains(self.client.get(reverse("attendance_session_create"), {"slot": slot.pk}), f'<option value="{slot.pk}" selected>')
+
+
+class UserCommandTests(TestCase):
+    def setUp(self):
+        for name in ("anna", "bert"):
+            User.objects.create_user(name, f"{name}@example.edu", "Original-12345")
+
+    def passwords(self, password):
+        return [user.username for user in User.objects.order_by("username") if user.check_password(password)]
+
+    def test_change_password_for_one_or_all_users(self):
+        call_command("change_password", "Changed-12345", "--for", "anna", stdout=StringIO())
+        self.assertEqual(self.passwords("Changed-12345"), ["anna"])
+        for args in (["Other-12345", "--for", "nobody"], ["Other-12345", "--for", ""], ["short"]):
+            with self.subTest(args=args), self.assertRaises(CommandError):
+                call_command("change_password", *args, stdout=StringIO())
+        self.assertEqual(self.passwords("Original-12345"), ["bert"])
+        call_command("change_password", "Everyone-12345", stdout=StringIO())
+        self.assertEqual(self.passwords("Everyone-12345"), ["anna", "bert"])
+
+    def test_list_users_never_shows_hashes(self):
+        output = StringIO()
+        call_command("list_users", "--with-password", stdout=output)
+        self.assertIn("anna@example.edu", output.getvalue())
+        self.assertIn("set (hashed)", output.getvalue())
+        self.assertNotIn(User.objects.get(username="anna").password, output.getvalue())

@@ -96,6 +96,20 @@ alias app := app-start
 seed *args:
 	{{manage}} seed_demo {{args}}
 
+# List all users, e.g. just list-users --with-password (shows only whether one is set; passwords are hashed)
+[doc('List users')]
+[group('app')]
+[positional-arguments]
+list-users *args:
+	@{{manage}} list_users "$@"
+
+# Set a password: just change-password <password> --for <user>; without --for it changes ALL users
+[doc('Change password (all users without --for)')]
+[group('app')]
+[positional-arguments]
+change-password password *args:
+	@{{manage}} change_password "$@"
+
 # Finalize expired attendance sessions
 [doc('Finalize expired sessions')]
 [group('app')]

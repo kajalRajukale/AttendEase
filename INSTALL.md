@@ -124,6 +124,16 @@ Open the `https://<address>:<port>` URL it prints, on this computer too. Do not 
 
 For Docker, set `PUBLIC_BASE_URL` to `https://<your-LAN-address>:49001` and add that address to `DJANGO_ALLOWED_HOSTS` in `.env`, then run `just docker-start` again.
 
+## Managing users
+
+```bash
+just list-users                                  # add --with-password to see who has a password set
+just change-password '<password>' --for <user>   # one user
+just change-password '<password>'                # ALL users, including admins
+```
+
+Passwords are stored as one-way hashes, so nobody can display them. New passwords need at least 10 characters and must not be common or only digits.
+
 ## Deploying to PythonAnywhere
 
 `just deploy` commits and pushes the current branch, checks out that commit on PythonAnywhere, rebuilds the app there, and reloads <https://r14r.pythonanywhere.com/>. Activate the virtual environment first.
@@ -148,6 +158,8 @@ After the first deployment, create an admin in a PythonAnywhere console:
 ```bash
 cd ~/AttendEase && ~/.virtualenvs/attendease/bin/python manage.py createsuperuser
 ```
+
+To use the `just` recipes there (optional, e.g. `just seed`), run `bash ~/AttendEase/scripts/install-just.sh` once.
 
 To close expired attendance sessions, add a scheduled task on the **Tasks** tab that runs `~/.virtualenvs/attendease/bin/python ~/AttendEase/manage.py close_expired_sessions`.
 

@@ -127,36 +127,53 @@ def console_id():
     return number
 
 
-def run_remote(command):
-    console = console_id()
-    marker = f"DEPLOY-{secrets.token_hex(4)}"
-    line = {"input": f'{command}; echo "{marker}:$?"\n'}
-    deadline = time.monotonic() + BUILD_TIMEOUT
-    opened = False
-    while True:
-        try:
-            api("POST", f"consoles/{console}/send_input/", line)
-            break
-        except ApiError as error:
-            if error.status != 412 or time.monotonic() > deadline:  # 412: console not started yet
-                raise
-        if not opened:
-            url = f"{SITE}/user/{USER}/consoles/{console}/"
-            print(f"Waiting for the console to start. Log in and open {url}")
-            webbrowser.open(url)
-            opened = True
-        time.sleep(5)
-    print("Building on PythonAnywhere ...")
+def wait_for_result(console, marker, deadline):
+    """Return (exit code, output) once the marker is printed, or None at the deadline."""
     while time.monotonic() < deadline:
         time.sleep(3)
         output = api("GET", f"consoles/{console}/get_latest_output/")["output"]
         # The typed command shows "$?" after the marker, only the result shows a number.
         if match := re.search(rf"{marker}:(\d+)", output):
-            print(output)
-            if match[1] != "0":
-                sys.exit(f"Build failed; the site was not reloaded. Details: {SITE}/user/{USER}/consoles/{console}/")
-            return
-    sys.exit(f"Build did not finish in time. See {SITE}/user/{USER}/consoles/{console}/")
+            return int(match[1]), output
+    return None
+
+
+def wait_for_console(console, deadline):
+    """Input sent while Bash is still starting is lost, so repeat a harmless echo until it answers."""
+    url = f"{SITE}/user/{USER}/consoles/{console}/"
+    marker = f"READY-{secrets.token_hex(4)}"
+    opened = False
+    while time.monotonic() < deadline:
+        try:
+            api("POST", f"consoles/{console}/send_input/", {"input": f'echo "{marker}:$?"\n'})
+            if wait_for_result(console, marker, min(deadline, time.monotonic() + 10)):
+                return
+        except ApiError as error:
+            if error.status != 412:  # 412: console not started yet
+                raise
+            time.sleep(5)
+        if not opened:
+            print(f"Waiting for the console. Log in, open {url} and leave it at an empty prompt.")
+            webbrowser.open(url)
+            opened = True
+    sys.exit(f"The console did not answer. See {url}")
+
+
+def run_remote(command):
+    console = console_id()
+    deadline = time.monotonic() + BUILD_TIMEOUT
+    wait_for_console(console, deadline)
+    marker = f"DEPLOY-{secrets.token_hex(4)}"
+    api("POST", f"consoles/{console}/send_input/", {"input": f'{command}; echo "{marker}:$?"\n'})
+    print("Building on PythonAnywhere, this takes a few minutes. Do not type in the console ...")
+    result = wait_for_result(console, marker, deadline)
+    url = f"{SITE}/user/{USER}/consoles/{console}/"
+    if result is None:
+        sys.exit(f"Build did not finish in time. See {url}")
+    code, output = result
+    print(output)
+    if code:
+        sys.exit(f"Build failed; the site was not reloaded. Details: {url}")
 
 
 def main():

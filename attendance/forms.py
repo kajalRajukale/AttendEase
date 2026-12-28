@@ -53,12 +53,11 @@ class AttendanceSessionForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.user = user
         from attendance.services.configuration import gps_required_by_default, qr_ttl_seconds
-        max_minutes = qr_ttl_seconds() // 60
         self.fields["duration_minutes"] = forms.IntegerField(
             min_value=1,
-            max_value=max_minutes,
-            initial=max_minutes,
-            help_text=f"QR expires after this many minutes. The maximum set by your institution is {max_minutes}.",
+            max_value=60,
+            initial=qr_ttl_seconds() // 60,
+            help_text="The QR code expires after this many minutes (1 to 60).",
         )
         self.fields["requires_location"].initial = gps_required_by_default()
         courses = CourseOffering.objects.filter(is_active=True)

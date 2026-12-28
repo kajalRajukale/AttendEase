@@ -151,6 +151,26 @@ def close_session(session, actor):
     return locked
 
 
+def delete_session(session, actor):
+    """Permanently delete a session with its records and their correction requests."""
+    if not (actor.is_superuser or actor.role == User.Role.ADMIN or session.teacher_id == actor.pk):
+        raise ValidationError("You are not allowed to delete this session.")
+    with transaction.atomic():
+        locked = AttendanceSession.objects.select_for_update().get(pk=session.pk)
+        AuditEvent.objects.create(
+            actor=actor,
+            action="attendance.session_deleted",
+            entity_type="AttendanceSession",
+            entity_id=str(locked.pk),
+            metadata={
+                "course_id": locked.course_id,
+                "started_at": locked.started_at.isoformat(),
+                "records": {str(student): status for student, status in locked.records.values_list("student_id", "status")},
+            },
+        )
+        locked.delete()
+
+
 def expire_session(session_id):
     """Finalize one overdue session. Returns False when another worker already ended it."""
     with transaction.atomic():

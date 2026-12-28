@@ -24,10 +24,13 @@
       </form>
     {% endif %}
     {% if session.status == "open" or session.is_open %}
-      <form method="post" action="{% url 'attendance_session_close' session.pk %}" data-confirm="Close this attendance session? Students will no longer be able to check in.">
-        {% csrf_token %}<button class="btn btn-outline-danger w-100" type="submit">Close session</button>
+      <form method="post" action="{% url 'attendance_session_close' session.pk %}" data-confirm-title="Close session?" data-confirm="Close this attendance session? Students will no longer be able to check in.">
+        {% csrf_token %}<button class="btn btn-outline-danger w-100" type="submit"><i class="bi bi-stop-circle me-2" aria-hidden="true"></i>Close session</button>
       </form>
     {% endif %}
+    <form method="post" action="{% url 'attendance_session_delete' session.pk %}" class="mt-2" data-confirm-title="Delete session?" data-confirm="Delete {{ session.course_name }}, {{ session.started_at|date:'j M Y, H:i' }}? This permanently deletes the session, its attendance records and any related correction requests.">
+      {% csrf_token %}<button class="btn btn-danger w-100" type="submit"><i class="bi bi-trash me-2" aria-hidden="true"></i>Delete session</button>
+    </form>
   </div></section>
   <section class="col-12 col-lg-7"><div class="panel-card">
     <div id="checkin-activity"{% if session.is_open %} data-live-refresh{% endif %}>

@@ -14,9 +14,50 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  document.querySelectorAll("[data-confirm]").forEach((form) => {
+  const confirmModal = document.getElementById("confirm-modal");
+  const confirmAccept = confirmModal?.querySelector("[data-confirm-accept]");
+  let confirmedForm = null;
+  confirmAccept?.addEventListener("click", () => {
+    confirmAccept.disabled = true;
+    confirmedForm?.submit();
+  });
+  // Re-enable the button when the browser restores this page with "back".
+  window.addEventListener("pageshow", () => { if (confirmAccept) confirmAccept.disabled = false; });
+  document.querySelectorAll("form[data-confirm]").forEach((form) => {
     form.addEventListener("submit", (event) => {
-      if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+      // Without Bootstrap (CDN blocked) fall back to the browser's own dialog.
+      if (!window.bootstrap || !confirmAccept) {
+        if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+        return;
+      }
+      event.preventDefault();
+      confirmedForm = form;
+      confirmModal.querySelector("#confirm-title").textContent = form.dataset.confirmTitle || "Please confirm";
+      confirmModal.querySelector("#confirm-text").textContent = form.dataset.confirm;
+      confirmAccept.textContent = event.submitter?.textContent.trim() || "Continue";
+      window.bootstrap.Modal.getOrCreateInstance(confirmModal).show();
+    });
+  });
+
+  document.querySelectorAll("[data-context-menu]").forEach((row) => {
+    const toggle = row.querySelector('[data-bs-toggle="dropdown"]');
+    if (!toggle || !window.bootstrap) return;
+    let pointer = null;
+    const dropdown = new window.bootstrap.Dropdown(toggle, {
+      // Opens at the pointer after a right-click, otherwise at the button.
+      reference: { getBoundingClientRect: () => pointer || toggle.getBoundingClientRect() },
+      // Fixed, so the scrollable table does not clip the menu.
+      popperConfig: (config) => ({ ...config, strategy: "fixed" }),
+    });
+    toggle.addEventListener("hidden.bs.dropdown", () => { pointer = null; });
+    row.addEventListener("contextmenu", (event) => {
+      if (event.target.closest(".dropdown-menu")) return;
+      event.preventDefault();
+      document.querySelectorAll('[data-context-menu] [data-bs-toggle="dropdown"].show').forEach((open) => {
+        window.bootstrap.Dropdown.getInstance(open)?.hide();
+      });
+      pointer = new DOMRect(event.clientX, event.clientY, 0, 0);
+      dropdown.show();
     });
   });
 

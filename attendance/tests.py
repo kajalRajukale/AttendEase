@@ -534,6 +534,47 @@ class SpecificationTests(CampusFixtureMixin, TestCase):
         self.assertEqual(self.client.post(url, data).status_code, 302)
         self.assertFalse(AttendanceSession.objects.get(room=room).requires_location)
 
+    def test_session_can_be_closed_and_deleted_from_the_overview(self):
+        close, delete = (reverse(f"attendance_session_{name}", args=[self.session.pk]) for name in ("close", "delete"))
+        overview = reverse("attendance_session_list")
+        other = User.objects.create_user(username="other", email="other@example.edu", password="x", role=User.Role.TEACHER)
+        for user in (self.student, other):
+            self.client.force_login(user)
+            self.assertEqual(self.client.post(delete).status_code, 403)
+        self.client.force_login(self.teacher)
+        self.assertEqual(self.client.get(delete).status_code, 405)
+        self.assertContains(self.client.get(overview), close)
+        self.assertRedirects(self.client.post(close, {"page": "1"}), f"{overview}?page=1")
+        detail = self.client.get(reverse("attendance_session_detail", args=[self.session.pk]))
+        self.assertNotContains(detail, close)
+        self.assertContains(detail, delete)
+        page = self.client.get(overview)
+        self.assertNotContains(page, close)
+        self.assertContains(page, "its 2 attendance records")
+        for user, dashboard in ((self.admin, "admin_dashboard"), (self.teacher, "teacher_dashboard")):
+            self.client.force_login(user)
+            page = self.client.get(reverse(dashboard))
+            self.assertContains(page, delete)
+            self.assertContains(page, "its 2 attendance records")
+        self.assertRedirects(self.client.post(delete, {"page": "//evil.example"}), overview)
+        self.assertFalse(AttendanceSession.objects.exists())
+        self.assertFalse(AttendanceRecord.objects.exists())
+        event = AuditEvent.objects.get(action="attendance.session_deleted")
+        self.assertEqual(event.metadata["records"], {str(self.student.pk): "absent", str(self.other_student.pk): "absent"})
+
+    def test_session_duration_can_be_up_to_60_minutes(self):
+        SystemSetting.objects.create(key=SystemSetting.Key.QR_TTL, value="120")
+        self.client.force_login(self.teacher)
+        url = reverse("attendance_session_create")
+        self.assertEqual(self.client.get(url).context["form"]["duration_minutes"].value(), 2)
+        room = Room.objects.create(name="Long lecture")
+        data = {"course": self.course.pk, "room": room.pk}
+        for minutes in (0, 61):
+            self.assertEqual(self.client.post(url, {**data, "duration_minutes": minutes}).status_code, 200)
+        self.assertEqual(self.client.post(url, {**data, "duration_minutes": 60}).status_code, 302)
+        session = AttendanceSession.objects.get(room=room)
+        self.assertAlmostEqual((session.expires_at - session.started_at).total_seconds(), 3600, delta=5)
+
     def test_session_overview_lists_own_sessions_and_links_to_details(self):
         AttendanceRecord.objects.create(session=self.session, student=self.student)
         url, detail = reverse("attendance_session_list"), reverse("attendance_session_detail", args=[self.session.pk])

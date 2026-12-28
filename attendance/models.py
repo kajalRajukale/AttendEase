@@ -408,9 +408,9 @@ class SystemSetting(models.Model):
             try:
                 seconds = int(value)
             except ValueError as exc:
-                raise ValidationError({"value": "Enter a duration between 60 and 1800 seconds."}) from exc
-            if not 60 <= seconds <= 1800:
-                raise ValidationError({"value": "Enter a duration between 60 and 1800 seconds."})
+                raise ValidationError({"value": "Enter a duration between 60 and 3600 seconds."}) from exc
+            if not 60 <= seconds <= 3600:
+                raise ValidationError({"value": "Enter a duration between 60 and 3600 seconds."})
         elif self.key == self.Key.GPS_REQUIRED and value.lower() not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
             raise ValidationError({"value": "Use true or false."})
         elif self.key == self.Key.EMAIL_ENABLED and value.lower() not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:

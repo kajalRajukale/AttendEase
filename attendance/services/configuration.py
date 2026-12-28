@@ -22,7 +22,7 @@ def low_attendance_threshold():
 def qr_ttl_seconds():
     try:
         value = int(get_setting("qr_ttl_seconds", settings.QR_SESSION_TTL_SECONDS))
-        if not 60 <= value <= 1800:
+        if not 60 <= value <= 3600:
             raise ValueError
         return value
     except (TypeError, ValueError, ValidationError):

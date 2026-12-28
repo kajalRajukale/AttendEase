@@ -1,19 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Sessions · AttendEase{% endblock %}
 {% block content %}
-{% include "partials/page_header.html" with page_eyebrow="Attendance" page_title="Sessions" page_subtitle="All attendance sessions, newest first. Open one to see which students attended." %}
+{% include "partials/page_header.html" with page_eyebrow="Attendance" page_title="Sessions" page_subtitle="All attendance sessions, newest first. Right-click a row for details, close and delete." %}
 <section class="panel-card">
   <div class="panel-heading"><h2 class="h5 mb-0">Overview</h2><a class="btn btn-primary btn-sm" href="{% url 'attendance_session_create' %}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Start session</a></div>
   {% if sessions %}
     <div class="table-responsive"><table class="table table-hover align-middle data-table mb-0"><caption class="visually-hidden">Attendance sessions</caption><thead><tr><th scope="col">Date</th><th scope="col">Course</th><th scope="col">Teacher</th><th scope="col">Room</th><th scope="col">Attended</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
-      {% for session in sessions %}{% url 'attendance_session_detail' session.pk as detail_url %}<tr>
+      {% for session in sessions %}<tr data-context-menu>
         <td class="text-nowrap">{{ session.started_at|date:"j M Y, H:i" }}</td>
-        <th scope="row"><a href="{{ detail_url }}">{{ session.course.subject.name }}</a><small class="d-block text-secondary">{{ session.course.section }} · {{ session.course.term }}</small></th>
+        <th scope="row"><a href="{% url 'attendance_session_detail' session.pk %}">{{ session.course.subject.name }}</a><small class="d-block text-secondary">{{ session.course.section }} · {{ session.course.term }}</small></th>
         <td>{{ session.teacher }}</td>
         <td>{{ session.room }}</td>
         <td>{{ session.present_count }} / {{ session.student_count }}</td>
         <td><span class="badge text-bg-{% if session.is_open %}success{% else %}secondary{% endif %}">{% if session.status == "open" and not session.is_open %}Expired{% else %}{{ session.get_status_display }}{% endif %}</span></td>
-        <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{{ detail_url }}">Details<span class="visually-hidden"> for {{ session }}</span></a></td>
+        {% include "partials/session_actions.html" %}
       </tr>{% endfor %}
     </tbody></table></div>
     {% include "partials/pagination.html" %}

@@ -105,8 +105,8 @@ PARENT_EMAIL_NOTIFICATIONS = os.getenv("PARENT_EMAIL_NOTIFICATIONS", "false").lo
 QR_SESSION_TTL_SECONDS = int(os.getenv("QR_SESSION_TTL_SECONDS", "300"))
 ATTENDANCE_GPS_REQUIRED = os.getenv("ATTENDANCE_GPS_REQUIRED", "false").lower() == "true"
 LOW_ATTENDANCE_THRESHOLD = float(os.getenv("LOW_ATTENDANCE_THRESHOLD", "75"))
-if not 60 <= QR_SESSION_TTL_SECONDS <= 1800:
-    raise RuntimeError("QR_SESSION_TTL_SECONDS must be between 60 and 1800.")
+if not 60 <= QR_SESSION_TTL_SECONDS <= 3600:
+    raise RuntimeError("QR_SESSION_TTL_SECONDS must be between 60 and 3600.")
 if not 0 <= LOW_ATTENDANCE_THRESHOLD <= 100:
     raise RuntimeError("LOW_ATTENDANCE_THRESHOLD must be between 0 and 100.")
 AI_PROVIDER = os.getenv("AI_PROVIDER", "none").lower()

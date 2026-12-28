@@ -45,8 +45,8 @@ from attendance.models import (
     User,
 )
 from attendance.rate_limit import rate_limit
-from attendance.services.attendance import attendance_summary, close_session, refresh_low_attendance_alerts, submit_attendance
-from attendance.services.configuration import low_attendance_threshold, qr_ttl_seconds
+from attendance.services.attendance import attendance_summary, close_session, delete_session, refresh_low_attendance_alerts, submit_attendance
+from attendance.services.configuration import low_attendance_threshold
 from attendance.services.integrations import get_ai_provider
 from attendance.services.qr import checkin_url, email_configured, qr_data_uri, send_session_qr, verify_session_token
 from attendance.services.reports import build_excel, build_pdf, get_report_rows
@@ -176,7 +176,7 @@ def alert_read(request, alert_id):
 def teacher_dashboard(request):
     courses = CourseOffering.objects.filter(teacher=request.user, is_active=True).select_related("subject")
     today = timezone.localdate()
-    sessions_today = list(AttendanceSession.objects.filter(course__in=courses, started_at__date=today).select_related("course__subject", "room").order_by("-started_at"))
+    sessions_today = list(AttendanceSession.objects.filter(course__in=courses, started_at__date=today).select_related("course__subject", "room").annotate(record_count=Count("records")).order_by("-started_at"))
     for session in sessions_today:
         session.course_name = session.course.subject.name
         session.status_class = "success" if session.is_open else "secondary"
@@ -221,7 +221,7 @@ def admin_dashboard(request):
         leave.course_name = leave.course.subject.name
     for correction in pending_corrections:
         correction.student_name = correction.student.get_full_name() or correction.student.username
-    recent_sessions = list(AttendanceSession.objects.select_related("course__subject", "teacher").order_by("-started_at")[:8])
+    recent_sessions = list(AttendanceSession.objects.select_related("course__subject", "teacher").annotate(record_count=Count("records")).order_by("-started_at")[:8])
     for session in recent_sessions:
         session.course_name = session.course.subject.name
         session.teacher_name = session.teacher.get_full_name() or session.teacher.username
@@ -287,6 +287,12 @@ def _paginate(request, queryset, template, key, per_page=20, extra=None):
     return render(request, template, context)
 
 
+def _session_list_redirect(request):
+    """Return to the overview page the action was started from."""
+    page = request.POST.get("page", "")
+    return redirect(reverse("attendance_session_list") + (f"?page={page}" if page.isdecimal() else ""))
+
+
 @role_required(User.Role.TEACHER, User.Role.ADMIN)
 def attendance_session_list(request):
     sessions = AttendanceSession.objects.select_related("course__subject", "teacher", "room").annotate(
@@ -295,6 +301,7 @@ def attendance_session_list(request):
             filter=Q(records__status__in=[AttendanceRecord.Status.PRESENT, AttendanceRecord.Status.LATE]),
             distinct=True,
         ),
+        record_count=Count("records", distinct=True),
         student_count=Count("course__enrollments", distinct=True),
     ).order_by("-started_at")
     if request.user.role == User.Role.TEACHER and not request.user.is_superuser:
@@ -312,8 +319,7 @@ def attendance_session_create(request):
                 raise PermissionDenied
             session = form.save(commit=False)
             session.teacher = course.teacher
-            duration_seconds = min(form.cleaned_data["duration_minutes"] * 60, qr_ttl_seconds())
-            session.expires_at = timezone.now() + timedelta(seconds=duration_seconds)
+            session.expires_at = timezone.now() + timedelta(minutes=form.cleaned_data["duration_minutes"])
             if session.timetable_slot and session.timetable_slot.course_id != course.pk:
                 form.add_error("timetable_slot", "Choose a timetable slot for this course.")
             else:
@@ -387,7 +393,23 @@ def attendance_session_close(request, session_id):
         messages.success(request, "Session closed; students without a check-in were marked absent.")
     except ValidationError as exc:
         messages.error(request, "; ".join(exc.messages))
+    if "page" in request.POST:
+        return _session_list_redirect(request)
     return redirect("attendance_session_detail", session_id=session.pk)
+
+
+@role_required(User.Role.TEACHER, User.Role.ADMIN)
+@require_POST
+def attendance_session_delete(request, session_id):
+    session = get_object_or_404(AttendanceSession.objects.select_related("course"), pk=session_id)
+    if not is_course_teacher(request.user, session.course):
+        raise PermissionDenied
+    try:
+        delete_session(session, request.user)
+        messages.success(request, "Session deleted.")
+    except ValidationError as exc:
+        messages.error(request, "; ".join(exc.messages))
+    return _session_list_redirect(request)
 
 
 @role_required(User.Role.TEACHER, User.Role.ADMIN)

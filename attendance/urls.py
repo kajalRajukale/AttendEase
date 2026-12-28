@@ -21,6 +21,7 @@ urlpatterns = [
     path("attendance/sessions/new/", views.attendance_session_create, name="attendance_session_create"),
     path("attendance/sessions/<uuid:session_id>/", views.attendance_session_detail, name="attendance_session_detail"),
     path("attendance/sessions/<uuid:session_id>/close/", views.attendance_session_close, name="attendance_session_close"),
+    path("attendance/sessions/<uuid:session_id>/delete/", views.attendance_session_delete, name="attendance_session_delete"),
     path("attendance/sessions/<uuid:session_id>/send/", views.attendance_session_send, name="attendance_session_send"),
     path("attendance/sessions/<uuid:session_id>/manual/", views.attendance_manual_entry, name="attendance_manual_entry"),
     path("attendance/check-in/", views.attendance_submit, name="attendance_submit"),

@@ -9,6 +9,11 @@ venv="$HOME/.virtualenvs/attendease"
 "$venv/bin/pip" install --quiet --no-cache-dir -r requirements.txt
 "$venv/bin/python" manage.py migrate --noinput
 "$venv/bin/python" manage.py ensure_cache_table
+# PythonAnywhere's starter project leaves an own copy of the admin files, which would win over Django's.
+if [ -d static/admin ]; then
+	git clean -fdq static/admin
+	rm -rf staticfiles
+fi
 "$venv/bin/python" manage.py collectstatic --noinput
 "$venv/bin/python" manage.py shell -c "
 from django.conf import settings

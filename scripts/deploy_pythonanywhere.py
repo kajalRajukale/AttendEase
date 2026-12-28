@@ -202,12 +202,16 @@ def main():
         f" && git -C {APP_DIR} checkout -q -f FETCH_HEAD && bash {APP_DIR}/scripts/pythonanywhere_build.sh {args.python}"
     )
 
-    python_version = "python" + args.python.replace(".", "")
     if not exists:
-        api("POST", "webapps/", {"domain_name": DOMAIN, "python_version": python_version})
+        # Creating expects "python312", updating expects "3.12".
+        api("POST", "webapps/", {"domain_name": DOMAIN, "python_version": "python" + args.python.replace(".", "")})
     api("PATCH", f"webapps/{DOMAIN}/", {
-        "python_version": python_version, "source_directory": APP_DIR, "virtualenv_path": VENV, "force_https": "true",
+        "python_version": args.python, "source_directory": APP_DIR, "virtualenv_path": VENV, "force_https": "true",
     })
+    # Django serves static files itself, and a public /media/ mapping would expose private reports.
+    for mapping in api("GET", f"webapps/{DOMAIN}/static_files/"):
+        if mapping["path"].startswith(APP_DIR):
+            api("DELETE", f"webapps/{DOMAIN}/static_files/{mapping['id']}/")
     api("POST", f"files/path{WSGI_FILE}", upload=WSGI_CONTENT)
     api("POST", f"webapps/{DOMAIN}/reload/")
 

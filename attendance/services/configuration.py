@@ -22,19 +22,30 @@ def low_attendance_threshold():
 def qr_ttl_seconds():
     try:
         value = int(get_setting("qr_ttl_seconds", settings.QR_SESSION_TTL_SECONDS))
-        if not 60 <= value <= 1800:
+        if not 60 <= value <= 3600:
             raise ValueError
         return value
     except (TypeError, ValueError, ValidationError):
         return settings.QR_SESSION_TTL_SECONDS
 
 
+def _boolean_setting(key, default):
+    value = str(get_setting(key, default)).strip().lower()
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    if value in {"0", "false", "no", "off"}:
+        return False
+    return default
+
+
 def gps_required_by_default():
-    value = str(get_setting("gps_required", str(settings.ATTENDANCE_GPS_REQUIRED))).lower()
-    return value in {"1", "true", "yes", "on"}
+    return _boolean_setting("gps_required", settings.ATTENDANCE_GPS_REQUIRED)
 
 
 def parent_email_enabled():
-    fallback = "true" if settings.PARENT_EMAIL_NOTIFICATIONS else "false"
-    value = str(get_setting("parent_email_enabled", fallback)).lower()
-    return value in {"1", "true", "yes", "on"}
+    return _boolean_setting("parent_email_enabled", settings.PARENT_EMAIL_NOTIFICATIONS)
+
+
+def ai_provider_name():
+    value = str(get_setting("ai_provider", settings.AI_PROVIDER)).strip().lower()
+    return value if value in {"none", "openai-compatible"} else settings.AI_PROVIDER

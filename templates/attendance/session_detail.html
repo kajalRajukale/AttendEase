@@ -2,8 +2,10 @@
 {% block title %}Attendance session · AttendEase{% endblock %}
 {% block content %}
 {% include "partials/page_header.html" with page_eyebrow="Live class session" page_title="Attendance session" page_subtitle="Share this server-generated QR code with students in your class." %}
-<div class="row g-4">
-  <section class="col-12 col-lg-5"><div class="panel-card qr-panel">
+<p><a href="{% url 'attendance_session_list' %}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>All sessions</a></p>
+<div class="vstack gap-4">
+  <section class="panel-card"><div class="row g-4">
+    <div class="col-12 col-lg-7 qr-panel mx-0">
     <div class="d-flex justify-content-between align-items-start gap-3"><div><p class="eyebrow">Session status</p><span class="badge text-bg-{{ session.status_class|default:'success' }}">{{ session.status_label|default:"Open" }}</span></div>{% if session.expires_at %}<div class="text-end"><span class="eyebrow d-block">Time remaining</span><strong class="countdown" data-countdown="{{ session.expires_at|date:'c' }}">Calculating…</strong></div>{% endif %}</div>
     <div class="qr-display my-4">
       {% if session.qr_code_url %}
@@ -14,26 +16,51 @@
         <span class="small text-secondary">A new QR code is available only while a session is open and unexpired.</span>
       {% endif %}
     </div>
-    <p class="text-secondary small text-center">Students should scan this code from their signed-in AttendEase account. Do not share session tokens in messages.</p>
-    {% if session.status == "open" or session.is_open %}
-      <form method="post" action="{% url 'attendance_session_close' session.pk %}" data-confirm="Close this attendance session? Students will no longer be able to check in.">
-        {% csrf_token %}<button class="btn btn-outline-danger w-100" type="submit">Close session</button>
+    <p class="text-secondary small text-center">Students scan this code, sign in, and press ATTEND.</p>
+    {% if local_only %}<div class="alert alert-warning small" role="alert">This QR code points to <strong>localhost</strong>, which phones cannot open. Start the app with <code>just app-start-lan</code> or set <code>PUBLIC_BASE_URL</code>.</div>{% endif %}
+    </div>
+    <div class="col-12 col-lg-5">
+    <p class="eyebrow mb-3">Actions</p>
+    {% if session.is_open %}
+      <form method="post" action="{% url 'attendance_session_send' session.pk %}" class="mb-3">
+        {% csrf_token %}<button class="btn btn-primary w-100" type="submit"><i class="bi bi-send me-2" aria-hidden="true"></i>{% if session.qr_sent_at %}Send QR code again{% else %}Send QR code to students{% endif %}</button>
+        <p class="form-text mb-0">{% if session.qr_sent_at %}Last sent: {{ session.qr_sent_at|date:"H:i" }}. {% endif %}Goes to enrolled students who have not checked in: on their dashboard{% if email_configured %} and by email{% else %} (email is not configured){% endif %}. Students can then check in from anywhere unless the session requires location.</p>
       </form>
     {% endif %}
-  </div></section>
-  <section class="col-12 col-lg-7"><div class="panel-card">
-    <div class="panel-heading"><div><p class="eyebrow">Session details</p><h2 class="h5 mb-0">Check-in activity</h2></div><span class="badge text-bg-light">{{ attendance_records|length|default:"0" }} recorded</span></div>
-    <dl class="detail-grid"><div><dt>Course</dt><dd>{{ session.course_name|default:"—" }}</dd></div><div><dt>Room</dt><dd>{{ session.room|default:"—" }}</dd></div><div><dt>Started</dt><dd>{{ session.started_at|date:"j M, g:i a"|default:"—" }}</dd></div><div><dt>Expires</dt><dd>{{ session.expires_at|date:"j M, g:i a"|default:"—" }}</dd></div></dl>
-    {% if attendance_records %}<div class="table-responsive mt-4"><table class="table align-middle data-table mb-0"><caption class="visually-hidden">Students checked into this session</caption><thead><tr><th scope="col">Student</th><th scope="col">Check-in</th><th scope="col">Status</th></tr></thead><tbody>{% for record in attendance_records %}<tr><th scope="row">{{ record.student_name|default:record.student|default:"Student" }}</th><td>{{ record.checked_in_at|date:"g:i a"|default:"—" }}</td><td><span class="badge text-bg-{{ record.status_class|default:'success' }}">{{ record.status_label|default:"Present" }}</span></td></tr>{% endfor %}</tbody></table></div>{% else %}{% include "partials/empty_state.html" with empty_title="Waiting for check-ins" empty_text="Once students check in, their attendance will show up here." %}{% endif %}
-    <hr class="my-4">
-    {% if session.is_open %}<details>
-      <summary class="fw-semibold">Record attendance manually</summary>
-      <form method="post" action="{% url 'attendance_manual_entry' session.pk %}" class="mt-3">
-        {% csrf_token %}
-        {% include "partials/form_fields.html" with form=manual_form %}
-        <button class="btn btn-outline-primary" type="submit">Save attendance</button>
+    {% if session.status == "open" or session.is_open %}
+      <form method="post" action="{% url 'attendance_session_close' session.pk %}" data-confirm-title="Close session?" data-confirm="Close this attendance session? Students will no longer be able to check in.">
+        {% csrf_token %}<button class="btn btn-outline-danger w-100" type="submit"><i class="bi bi-stop-circle me-2" aria-hidden="true"></i>Close session</button>
       </form>
-    </details>{% endif %}
+    {% endif %}
+    <form method="post" action="{% url 'attendance_session_delete' session.pk %}" class="mt-2" data-confirm-title="Delete session?" data-confirm="Delete {{ session.course_name }}, {{ session.started_at|date:'j M Y, H:i' }}? This permanently deletes the session, its attendance records and any related correction requests.">
+      {% csrf_token %}<button class="btn btn-danger w-100" type="submit"><i class="bi bi-trash me-2" aria-hidden="true"></i>Delete session</button>
+    </form>
+    </div>
   </div></section>
+  <div id="checkin-activity" class="vstack gap-4"{% if session.is_open %} data-live-refresh{% endif %}>
+    <section class="panel-card">
+      <div class="panel-heading"><h2 class="h5 mb-0">Session details</h2></div>
+      <dl class="detail-grid"><div><dt>Course</dt><dd>{{ session.course_name|default:"—" }}</dd></div><div><dt>Room</dt><dd>{{ session.room|default:"—" }}</dd></div><div><dt>Started</dt><dd>{{ session.started_at|date:"j M, g:i a"|default:"—" }}</dd></div><div><dt>Expires</dt><dd>{{ session.expires_at|date:"j M, g:i a"|default:"—" }}</dd></div></dl>
+    </section>
+    <section class="panel-card">
+      <div class="panel-heading"><h2 class="h5 mb-0">Attended ({{ attended|length }})</h2></div>
+      {% if attended %}<div class="table-responsive"><table class="table align-middle data-table mb-0"><caption class="visually-hidden">Students who attended</caption><thead><tr><th scope="col">Student</th><th scope="col">Check-in</th><th scope="col">Status</th></tr></thead><tbody>{% for record in attended %}<tr><th scope="row">{{ record.student }}</th><td>{{ record.submitted_at|date:"g:i a"|default:"—" }}</td><td><span class="badge text-bg-{{ record.status_class }}">{{ record.get_status_display }}</span></td></tr>{% endfor %}</tbody></table></div>
+      {% elif session.is_open %}{% include "partials/empty_state.html" with empty_title="Waiting for check-ins" empty_text="Once students check in, their attendance will show up here." %}
+      {% else %}<p class="text-secondary mb-0">No students attended.</p>{% endif %}
+    </section>
+    <section class="panel-card">
+      <div class="panel-heading"><h2 class="h5 mb-0">Not attended ({{ not_attended|length|add:missing_students.count }})</h2></div>
+      {% if not_attended or missing_students %}<div class="table-responsive"><table class="table align-middle data-table mb-0"><caption class="visually-hidden">Students who have not attended</caption><thead><tr><th scope="col">Student</th><th scope="col">Status</th></tr></thead><tbody>{% for student in missing_students %}<tr><th scope="row">{{ student }}</th><td><span class="badge text-bg-light">Not checked in</span></td></tr>{% endfor %}{% for record in not_attended %}<tr><th scope="row">{{ record.student }}</th><td><span class="badge text-bg-{{ record.status_class }}">{{ record.get_status_display }}</span></td></tr>{% endfor %}</tbody></table></div>
+      {% else %}<p class="text-secondary mb-0">All students attended.</p>{% endif %}
+    </section>
+  </div>
+  <section class="panel-card">
+    <div class="panel-heading"><h2 class="h5 mb-0">Record manually</h2></div>
+    {% if session.is_open %}<form method="post" action="{% url 'attendance_manual_entry' session.pk %}">
+      {% csrf_token %}
+      {% include "partials/form_fields.html" with form=manual_form %}
+      <button class="btn btn-outline-primary" type="submit">Save attendance</button>
+    </form>{% else %}<p class="text-secondary mb-0">Only possible while the session is open.</p>{% endif %}
+  </section>
 </div>
 {% endblock %}

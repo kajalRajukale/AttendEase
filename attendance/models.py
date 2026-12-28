@@ -180,6 +180,7 @@ class AttendanceSession(models.Model):
     closed_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=12, choices=State.choices, default=State.OPEN, db_index=True)
     requires_location = models.BooleanField(default=False)
+    qr_sent_at = models.DateTimeField(null=True, blank=True, editable=False)
     nonce = models.UUIDField(default=uuid.uuid4, editable=False)
 
     class Meta:
@@ -227,6 +228,15 @@ class AttendanceRecord(models.Model):
         ordering = ["-submitted_at"]
         constraints = [models.UniqueConstraint(fields=["session", "student"], name="unique_attendance_per_session")]
         indexes = [models.Index(fields=["student", "submitted_at"]), models.Index(fields=["session", "status"])]
+
+    @property
+    def status_class(self):
+        return {"present": "success", "late": "warning", "absent": "danger"}.get(self.status, "secondary")
+
+    @property
+    def correction_status(self):
+        latest = next(iter(self.correction_requests.all()), None)
+        return latest.get_status_display() if latest else ""
 
     def __str__(self):
         return f"{self.student} · {self.session} · {self.get_status_display()}"
@@ -340,13 +350,24 @@ class AIInteraction(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class AuditEventQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError("Audit events are immutable.")
+
+    def delete(self):
+        raise ValidationError("Audit events are immutable.")
+
+
 class AuditEvent(models.Model):
-    actor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="audit_events")
+    # PROTECT: deleting an account must not rewrite its audit trail. Deactivate the account instead.
+    actor = models.ForeignKey(User, on_delete=models.PROTECT, null=True, blank=True, related_name="audit_events")
     action = models.CharField(max_length=80, db_index=True)
     entity_type = models.CharField(max_length=80)
     entity_id = models.CharField(max_length=80, blank=True)
     metadata = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    objects = AuditEventQuerySet.as_manager()
 
     class Meta:
         ordering = ["-created_at"]
@@ -387,9 +408,9 @@ class SystemSetting(models.Model):
             try:
                 seconds = int(value)
             except ValueError as exc:
-                raise ValidationError({"value": "Enter a duration between 60 and 1800 seconds."}) from exc
-            if not 60 <= seconds <= 1800:
-                raise ValidationError({"value": "Enter a duration between 60 and 1800 seconds."})
+                raise ValidationError({"value": "Enter a duration between 60 and 3600 seconds."}) from exc
+            if not 60 <= seconds <= 3600:
+                raise ValidationError({"value": "Enter a duration between 60 and 3600 seconds."})
         elif self.key == self.Key.GPS_REQUIRED and value.lower() not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
             raise ValidationError({"value": "Use true or false."})
         elif self.key == self.Key.EMAIL_ENABLED and value.lower() not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:

@@ -1,0 +1,9 @@
+{# Last cell of a <tr data-context-menu>: right-clicking the row opens this menu. #}
+<td class="text-end">
+  <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i><span class="visually-hidden">Actions for {{ session }}</span></button>
+  <ul class="dropdown-menu">
+    <li><a class="dropdown-item" href="{% url 'attendance_session_detail' session.pk %}">Details</a></li>
+    {% if session.status == "open" %}<li><form method="post" action="{% url 'attendance_session_close' session.pk %}" data-confirm-title="Close session?" data-confirm="Close this attendance session? Students will no longer be able to check in.">{% csrf_token %}<input type="hidden" name="page" value="{{ page_obj.number }}"><button class="dropdown-item" type="submit">Close</button></form></li>{% endif %}
+    <li><form method="post" action="{% url 'attendance_session_delete' session.pk %}" data-confirm-title="Delete session?" data-confirm="Delete {{ session.course.subject.name }}, {{ session.started_at|date:'j M Y, H:i' }}? This permanently deletes the session, its {{ session.record_count }} attendance record{{ session.record_count|pluralize }} and any related correction requests.">{% csrf_token %}<input type="hidden" name="page" value="{{ page_obj.number }}"><button class="dropdown-item text-danger" type="submit">Delete</button></form></li>
+  </ul>
+</td>

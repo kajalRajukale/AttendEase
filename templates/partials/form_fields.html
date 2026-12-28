@@ -5,12 +5,14 @@
   </div>
 {% endif %}
 {% for field in form %}
+  {% if field.is_hidden %}{{ field }}{% else %}
   <div class="mb-3">
     <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %}<span class="required-mark" aria-hidden="true"> *</span><span class="visually-hidden"> (required)</span>{% endif %}</label>
     {{ field }}
     {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
     {% if field.errors %}<div class="invalid-feedback d-block" id="{{ field.id_for_label }}-errors">{% for error in field.errors %}{{ error }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</div>{% endif %}
   </div>
+  {% endif %}
 {% empty %}
   <div class="alert alert-info" role="status">No fields were provided for this form.</div>
 {% endfor %}

@@ -1,7 +1,10 @@
 import os
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
+
+from attendease.database import database_config
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
@@ -12,6 +15,9 @@ if not DEBUG and (SECRET_KEY == "local-only-change-me-before-deploy" or len(SECR
     raise RuntimeError("Production requires DJANGO_SECRET_KEY with at least 50 characters.")
 ALLOWED_HOSTS = [host.strip() for host in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if host.strip()]
 CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if origin.strip()]
+
+# Address that students' phones can reach, used in QR codes. Empty: the address the teacher is using.
+PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -25,6 +31,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "attendance.middleware.RequestLogMiddleware",
@@ -33,8 +40,6 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
-if not DEBUG:
-    MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
 
 ROOT_URLCONF = "attendease.urls"
 TEMPLATES = [
@@ -55,31 +60,7 @@ TEMPLATES = [
 WSGI_APPLICATION = "attendease.wsgi.application"
 ASGI_APPLICATION = "attendease.asgi.application"
 
-if os.getenv("MYSQL_HOST"):
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.mysql",
-            "NAME": os.getenv("MYSQL_DATABASE", "attendease"),
-            "USER": os.getenv("MYSQL_USER", "attendease"),
-            "PASSWORD": os.getenv("MYSQL_PASSWORD", ""),
-            "HOST": os.getenv("MYSQL_HOST", "127.0.0.1"),
-            "PORT": os.getenv("MYSQL_PORT", "3306"),
-            "OPTIONS": {"charset": "utf8mb4", "connect_timeout": 10},
-            "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
-        }
-    }
-else:
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
-        }
-    }
-
-if not DEBUG and DATABASES["default"]["ENGINE"] != "django.db.backends.mysql":
-    raise RuntimeError("Production requires MySQL. Configure MYSQL_HOST and database credentials.")
-if not DEBUG and not os.getenv("MYSQL_PASSWORD"):
-    raise RuntimeError("Production requires MYSQL_PASSWORD from the deployment secret store.")
+DATABASES = {"default": database_config(os.environ, BASE_DIR, DEBUG)}
 
 AUTH_USER_MODEL = "attendance.User"
 AUTHENTICATION_BACKENDS = ["django.contrib.auth.backends.ModelBackend"]
@@ -117,14 +98,15 @@ EMAIL_HOST = os.getenv("EMAIL_HOST", "")
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_TIMEOUT = 10
 EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "true").lower() == "true"
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "AttendEase <noreply@example.edu>")
 PARENT_EMAIL_NOTIFICATIONS = os.getenv("PARENT_EMAIL_NOTIFICATIONS", "false").lower() == "true"
 QR_SESSION_TTL_SECONDS = int(os.getenv("QR_SESSION_TTL_SECONDS", "300"))
 ATTENDANCE_GPS_REQUIRED = os.getenv("ATTENDANCE_GPS_REQUIRED", "false").lower() == "true"
 LOW_ATTENDANCE_THRESHOLD = float(os.getenv("LOW_ATTENDANCE_THRESHOLD", "75"))
-if not 60 <= QR_SESSION_TTL_SECONDS <= 1800:
-    raise RuntimeError("QR_SESSION_TTL_SECONDS must be between 60 and 1800.")
+if not 60 <= QR_SESSION_TTL_SECONDS <= 3600:
+    raise RuntimeError("QR_SESSION_TTL_SECONDS must be between 60 and 3600.")
 if not 0 <= LOW_ATTENDANCE_THRESHOLD <= 100:
     raise RuntimeError("LOW_ATTENDANCE_THRESHOLD must be between 0 and 100.")
 AI_PROVIDER = os.getenv("AI_PROVIDER", "none").lower()
@@ -173,3 +155,15 @@ LOGGING = {
         "django.request": {"handlers": ["console"], "level": "WARNING", "propagate": False},
     },
 }
+
+if sys.argv[1:2] == ["test"]:
+    MIDDLEWARE.remove("whitenoise.middleware.WhiteNoiseMiddleware")  # It warns when collectstatic has not run.
+    # Tests use plain HTTP and must not depend on production settings in .env, collected files or a public address.
+    SECURE_SSL_REDIRECT = False
+    PUBLIC_BASE_URL = ""
+    STORAGES["staticfiles"]["BACKEND"] = "django.contrib.staticfiles.storage.StaticFilesStorage"
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "attendease-test"}}
+    # Tests provoke 403/404/429 responses on purpose; their logged tracebacks look like failures.
+    LOGGING["handlers"]["console"] = {"class": "logging.NullHandler"}
+    # The default hasher is slow by design, which only costs time for throwaway test accounts.
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]

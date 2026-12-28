@@ -100,6 +100,11 @@ a:hover { color: var(--primary-dark); }
   color: #fff;
 }
 .sidebar-nav .nav-link i { width: 1.2rem; font-size: 1.05rem; text-align: center; }
+.nav-group summary { cursor: pointer; list-style: none; }
+.nav-group summary::-webkit-details-marker { display: none; }
+.nav-group a.nav-link { padding-top: .5rem; padding-bottom: .5rem; padding-left: 2.85rem; }
+.sidebar-nav .nav-link .nav-group-arrow { margin-left: auto; font-size: .75rem; }
+.nav-group:not([open]) .nav-group-arrow { transform: rotate(-90deg); }
 .sidebar-bottom { margin-top: auto; }
 .sidebar-help {
   display: flex;
@@ -306,3 +311,6 @@ textarea.form-control { min-height: 7rem; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+.app-sidebar .brand-lockup { color: #fff; }
+[data-row-link] { cursor: pointer; }

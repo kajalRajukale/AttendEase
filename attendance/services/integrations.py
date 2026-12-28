@@ -1,9 +1,13 @@
 from dataclasses import dataclass
 import json
+import logging
 from urllib.request import Request, urlopen
 
 from django.conf import settings
 from django.core.mail import send_mail
+
+
+logger = logging.getLogger("attendease.request")
 
 
 @dataclass(frozen=True)
@@ -65,9 +69,9 @@ class OpenAICompatibleAIProvider(AIProvider):
 
 
 def get_ai_provider():
-    from attendance.services.configuration import get_setting
+    from attendance.services.configuration import ai_provider_name
 
-    provider = str(get_setting("ai_provider", settings.AI_PROVIDER)).lower()
+    provider = ai_provider_name()
     if provider == "openai-compatible" and settings.AI_API_KEY and settings.AI_ENDPOINT:
         return OpenAICompatibleAIProvider(provider)
     return UnconfiguredAIProvider(provider)
@@ -80,4 +84,8 @@ def send_parent_notification(student, subject, message):
         return False
     if settings.EMAIL_BACKEND != "django.core.mail.backends.smtp.EmailBackend" or not settings.EMAIL_HOST:
         return False
-    return bool(send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [student.parent_email], fail_silently=True))
+    try:
+        return bool(send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [student.parent_email]))
+    except Exception:  # A notification must never block attendance.
+        logger.warning("parent_email_failed")
+        return False

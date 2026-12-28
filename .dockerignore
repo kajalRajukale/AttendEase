@@ -1,5 +1,6 @@
 .git
 .env
+.env.pythonanywhere
 .venv
 venv
 __pycache__
@@ -7,4 +8,5 @@ __pycache__
 *.sqlite3
 media
 staticfiles
+certs
 .pytest_cache

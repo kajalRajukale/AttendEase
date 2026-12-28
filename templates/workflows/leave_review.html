@@ -10,7 +10,7 @@
         <div><dt>Course</dt><dd>{{ leave.course_name }}</dd></div>
         <div><dt>Dates</dt><dd>{{ leave.start_date|date:"j M Y" }} – {{ leave.end_date|date:"j M Y" }}</dd></div>
         <div><dt>Reason</dt><dd>{{ leave.reason }}</dd></div>
-        {% if leave.evidence %}<div><dt>Evidence</dt><dd><a href="{{ leave.evidence.url }}">Open submitted evidence</a></dd></div>{% endif %}
+        {% if leave.evidence %}<div><dt>Evidence</dt><dd><a href="{% url 'leave_evidence' leave.pk %}">Open submitted evidence</a></dd></div>{% endif %}
       </dl>
     </div>
   </section>

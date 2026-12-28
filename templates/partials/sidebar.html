@@ -7,11 +7,15 @@
   <nav class="nav flex-column sidebar-nav">
     {% if request.user.role == 'teacher' %}
       <a class="nav-link" href="{% url 'teacher_dashboard' %}"><i class="bi bi-grid-1x2" aria-hidden="true"></i> Dashboard</a>
-      <a class="nav-link" href="{% url 'attendance_session_create' %}"><i class="bi bi-qr-code" aria-hidden="true"></i> Start a session</a>
+      {% include "partials/sidebar_sessions.html" %}
+      <a class="nav-link" href="{% url 'leave_list' %}"><i class="bi bi-calendar2-check" aria-hidden="true"></i> Leave requests</a>
       <a class="nav-link" href="{% url 'correction_list' %}"><i class="bi bi-clipboard-check" aria-hidden="true"></i> Corrections</a>
       <a class="nav-link" href="{% url 'report_list' %}"><i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i> Reports</a>
     {% elif request.user.role == 'admin' %}
       <a class="nav-link" href="{% url 'admin_dashboard' %}"><i class="bi bi-grid-1x2" aria-hidden="true"></i> Dashboard</a>
+      <a class="nav-link" href="{% url 'admin:attendance_user_changelist' %}"><i class="bi bi-people" aria-hidden="true"></i> People</a>
+      <a class="nav-link" href="{% url 'admin:attendance_courseoffering_changelist' %}"><i class="bi bi-book" aria-hidden="true"></i> Courses</a>
+      {% include "partials/sidebar_sessions.html" %}
       <a class="nav-link" href="{% url 'leave_list' %}"><i class="bi bi-calendar2-check" aria-hidden="true"></i> Leave requests</a>
       <a class="nav-link" href="{% url 'correction_list' %}"><i class="bi bi-clipboard-check" aria-hidden="true"></i> Corrections</a>
       <a class="nav-link" href="{% url 'report_list' %}"><i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i> Reports</a>

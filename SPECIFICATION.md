@@ -23,14 +23,14 @@ The system must make attendance status accurate and auditable without relying on
 - Backend: Django 5 with the Django ORM and server-rendered templates
 - Frontend: HTML, Bootstrap 5, and JavaScript
 - Local database: SQLite
-- Deployment database: MySQL 8.4
+- Deployment database: MySQL 8.4, or SQLite for a small single-server site (explicit `DB_PROVIDER=sqlite`)
 - Report formats: PDF and XLSX
 - Static files: Django or Whitenoise with collected static assets
 - Application server: Gunicorn
 - Local deployment: Docker Compose
 - Time zone: Institution-configurable through `INSTITUTION_TIME_ZONE`
 
-Production deployments must use HTTPS, MySQL, secure cookies, a strong Django secret, explicit allowed hosts, and a managed environment for credentials.
+Production deployments must use HTTPS, MySQL (or explicitly selected SQLite), secure cookies, a strong Django secret, explicit allowed hosts, and a managed environment for credentials.
 
 ## 3. Users and Roles
 
@@ -210,7 +210,7 @@ A session includes:
 - GPS requirement
 - Unique nonce
 
-The requested duration must be from 1 to 30 minutes. The effective duration cannot exceed the institution QR lifetime setting.
+The requested duration must be from 1 to 60 minutes. The institution QR lifetime setting is the preselected default.
 
 The selected timetable slot, if present, must belong to the selected course.
 
@@ -304,6 +304,10 @@ When a session is closed or expires:
 Existing records must not be overwritten during this process.
 
 Closing is authorized for the assigned teacher or an administrator. The scheduled `close_expired_sessions` command performs expiration finalization periodically, for example once per minute.
+
+### 7.8 Deleting a Session
+
+The assigned teacher or an administrator may delete a session from the session overview after confirmation. Deletion permanently removes the session, its attendance records, and their correction requests. An audit event keeps the course, start time, and each student's recorded status.
 
 ## 8. Attendance Records
 
@@ -510,7 +514,7 @@ Audit events must record:
 - Relevant metadata
 - Timestamp
 
-Required audited actions include login, logout, session creation, manual entry, session close or expiry, QR submission, leave submission and decision, correction submission and decision, report export and download.
+Required audited actions include login, logout, session creation, manual entry, session close or expiry, session deletion, QR submission, leave submission and decision, correction submission and decision, report export and download.
 
 Audit events are immutable:
 
@@ -544,8 +548,8 @@ Supported environment settings include:
 | `MYSQL_HOST` | Selects MySQL when configured | Empty |
 | `MYSQL_DATABASE` | Database name | `attendease` |
 | `MYSQL_USER` | Database user | `attendease` |
-| `MYSQL_PASSWORD` | Database password | Required in production |
-| `QR_SESSION_TTL_SECONDS` | Maximum QR lifetime | `300` |
+| `MYSQL_PASSWORD` | Database password | Required in production with MySQL |
+| `QR_SESSION_TTL_SECONDS` | Default QR lifetime | `300` |
 | `ATTENDANCE_GPS_REQUIRED` | GPS default for new sessions | `false` |
 | `LOW_ATTENDANCE_THRESHOLD` | Low-attendance warning percentage | `75` |
 | `PARENT_EMAIL_NOTIFICATIONS` | Parent email opt-in | `false` |
@@ -559,7 +563,7 @@ Database-backed system settings may override the low-attendance threshold, QR li
 
 Validation ranges:
 
-- QR lifetime: 60 to 1800 seconds
+- QR lifetime: 60 to 3600 seconds
 - Low-attendance threshold: 0 to 100 percent
 - GPS and parent-email settings: boolean values
 - AI provider: `none` or `openai-compatible`

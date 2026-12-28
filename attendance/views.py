@@ -345,13 +345,16 @@ def attendance_session_detail(request, session_id):
     if not is_course_teacher(request.user, session.course):
         raise PermissionDenied
     url = checkin_url(request, session) if session.is_open else ""
+    records = list(session.records.select_related("student").order_by("-submitted_at"))
+    attended = [record for record in records if record.status in (AttendanceRecord.Status.PRESENT, AttendanceRecord.Status.LATE)]
     session.qr_code_url = qr_data_uri(url) if url else ""
     session.course_name = session.course.subject.name
     session.status_class = "success" if session.is_open else "secondary"
     session.status_label = "Open" if session.is_open else ("Expired" if session.status == AttendanceSession.State.OPEN else session.get_status_display())
     return render(request, "attendance/session_detail.html", {
         "session": session,
-        "attendance_records": session.records.select_related("student").order_by("-submitted_at"),
+        "attended": attended,
+        "not_attended": [record for record in records if record not in attended],
         "missing_students": User.objects.filter(enrollments__course=session.course).exclude(attendance_records__session=session).order_by("last_name", "first_name"),
         "manual_form": ManualAttendanceForm(session=session),
         "checkin_url": url,

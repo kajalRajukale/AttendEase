@@ -313,3 +313,4 @@ textarea.form-control { min-height: 7rem; }
 }
 
 .app-sidebar .brand-lockup { color: #fff; }
+[data-row-link] { cursor: pointer; }

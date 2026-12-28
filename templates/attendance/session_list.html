@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Sessions · AttendEase{% endblock %}
 {% block content %}
-{% include "partials/page_header.html" with page_eyebrow="Attendance" page_title="Sessions" page_subtitle="All attendance sessions, newest first. Right-click a row for details, close and delete." %}
+{% include "partials/page_header.html" with page_eyebrow="Attendance" page_title="Sessions" page_subtitle="All attendance sessions, newest first. Click a row for details, right-click it to close or delete." %}
 <section class="panel-card">
   <div class="panel-heading"><h2 class="h5 mb-0">Overview</h2><a class="btn btn-primary btn-sm" href="{% url 'attendance_session_create' %}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Start session</a></div>
   {% if sessions %}
     <div class="table-responsive"><table class="table table-hover align-middle data-table mb-0"><caption class="visually-hidden">Attendance sessions</caption><thead><tr><th scope="col">Date</th><th scope="col">Course</th><th scope="col">Teacher</th><th scope="col">Room</th><th scope="col">Attended</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
-      {% for session in sessions %}<tr data-context-menu>
+      {% for session in sessions %}<tr data-context-menu data-row-link>
         <td class="text-nowrap">{{ session.started_at|date:"j M Y, H:i" }}</td>
         <th scope="row"><a href="{% url 'attendance_session_detail' session.pk %}">{{ session.course.subject.name }}</a><small class="d-block text-secondary">{{ session.course.section }} · {{ session.course.term }}</small></th>
         <td>{{ session.teacher }}</td>

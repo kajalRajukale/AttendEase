@@ -61,6 +61,18 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
+  // Clicking anywhere in the row follows its first link; the link itself stays for keyboards and new tabs.
+  document.querySelectorAll("[data-row-link]").forEach((row) => {
+    row.addEventListener("click", (event) => {
+      if (event.target.closest("a, button, .dropdown-menu")) return;
+      // This click only closes an open menu, or ends a text selection.
+      if (document.querySelector(".dropdown-menu.show") || String(window.getSelection())) return;
+      const link = row.querySelector("a");
+      if (event.ctrlKey || event.metaKey) window.open(link.href, "_blank", "noopener");
+      else link.click();
+    });
+  });
+
   document.querySelectorAll("[data-countdown]").forEach((element) => {
     const expiresAt = Date.parse(element.dataset.countdown || "");
     if (!Number.isFinite(expiresAt)) {

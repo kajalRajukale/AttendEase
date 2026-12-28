@@ -2,6 +2,8 @@
 
 AttendEase is a role-aware attendance management application for students, teachers, and campus administrators. It uses Django templates with Bootstrap 5, Django ORM, and MySQL for deployments. Local tests default to SQLite so the suite runs without a database service.
 
+For step-by-step installation, see [INSTALL.md](INSTALL.md).
+
 ## Starting the app
 
 Both ways need a `.env` (copy `.env.example`) and use `WEB_PORT` (default 49000), so run only one at a time.

@@ -23,14 +23,14 @@ The system must make attendance status accurate and auditable without relying on
 - Backend: Django 5 with the Django ORM and server-rendered templates
 - Frontend: HTML, Bootstrap 5, and JavaScript
 - Local database: SQLite
-- Deployment database: MySQL 8.4
+- Deployment database: MySQL 8.4, or SQLite for a small single-server site (explicit `DB_PROVIDER=sqlite`)
 - Report formats: PDF and XLSX
 - Static files: Django or Whitenoise with collected static assets
 - Application server: Gunicorn
 - Local deployment: Docker Compose
 - Time zone: Institution-configurable through `INSTITUTION_TIME_ZONE`
 
-Production deployments must use HTTPS, MySQL, secure cookies, a strong Django secret, explicit allowed hosts, and a managed environment for credentials.
+Production deployments must use HTTPS, MySQL (or explicitly selected SQLite), secure cookies, a strong Django secret, explicit allowed hosts, and a managed environment for credentials.
 
 ## 3. Users and Roles
 
@@ -548,7 +548,7 @@ Supported environment settings include:
 | `MYSQL_HOST` | Selects MySQL when configured | Empty |
 | `MYSQL_DATABASE` | Database name | `attendease` |
 | `MYSQL_USER` | Database user | `attendease` |
-| `MYSQL_PASSWORD` | Database password | Required in production |
+| `MYSQL_PASSWORD` | Database password | Required in production with MySQL |
 | `QR_SESSION_TTL_SECONDS` | Default QR lifetime | `300` |
 | `ATTENDANCE_GPS_REQUIRED` | GPS default for new sessions | `false` |
 | `LOW_ATTENDANCE_THRESHOLD` | Low-attendance warning percentage | `75` |

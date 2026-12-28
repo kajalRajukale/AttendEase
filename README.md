@@ -65,7 +65,7 @@ Accounts are created by authorized staff in Django Admin (`/admin/`). Assign the
 
 ## Configuration
 
-See `.env.example`. Production must set `DJANGO_DEBUG=false`, a strong `DJANGO_SECRET_KEY`, `DB_PROVIDER=mysql`, `MYSQL_HOST` and credentials, `DJANGO_ALLOWED_HOSTS`, and `CSRF_TRUSTED_ORIGINS` as appropriate. HTTPS cookies, HSTS, SSL redirect, secure headers, JSON request logs, and MySQL are enabled in production settings. Use a least-privilege database account and a managed secrets store.
+See `.env.example`. Production must set `DJANGO_DEBUG=false`, a strong `DJANGO_SECRET_KEY`, a database (`DB_PROVIDER=mysql` with `MYSQL_HOST` and credentials, or explicitly `DB_PROVIDER=sqlite` for a small single-server site), `DJANGO_ALLOWED_HOSTS`, and `CSRF_TRUSTED_ORIGINS` as appropriate. HTTPS cookies, HSTS, SSL redirect, secure headers, and JSON request logs are enabled in production settings. Use a least-privilege database account and a managed secrets store.
 
 Parent email is opt-in via institution-approved SMTP settings and `PARENT_EMAIL_NOTIFICATIONS=true`. The AI assistant is advisory and disabled by default; `AI_PROVIDER=openai-compatible`, `AI_ENDPOINT`, `AI_MODEL`, and `AI_API_KEY` enable the optional compatible adapter. It sends aggregate attendance metrics only and falls back safely when unavailable.
 

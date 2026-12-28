@@ -124,6 +124,33 @@ Open the `https://<address>:<port>` URL it prints, on this computer too. Do not 
 
 For Docker, set `PUBLIC_BASE_URL` to `https://<your-LAN-address>:49001` and add that address to `DJANGO_ALLOWED_HOSTS` in `.env`, then run `just docker-start` again.
 
+## Deploying to PythonAnywhere
+
+`just deploy` commits and pushes the current branch, checks out that commit on PythonAnywhere, rebuilds the app there, and reloads <https://r14r.pythonanywhere.com/>. Activate the virtual environment first.
+
+Set up once: create an API token on the **Account** page and add it to your `.env` as `PYTHONANYWHERE_API_TOKEN`.
+
+The first deployment creates `.env.pythonanywhere` with the server settings, including a random secret key. Edit it to change e.g. `INSTITUTION_TIME_ZONE`, then deploy again.
+
+The site uses SQLite. Its data is in `~/AttendEase/db.sqlite3` on PythonAnywhere; deployments keep it, but there is no backup. Download a copy from the **Files** tab regularly.
+
+Then deploy, now and for every update:
+
+```bash
+just deploy -m "Commit message"   # commits ALL local changes, then deploys
+just deploy                       # nothing to commit, only deploy
+```
+
+The first time, a PythonAnywhere console opens in your browser. Log in and leave the page open until it starts; the script then continues by itself. If the address already serves another site, the script stops; `--replace` replaces that site.
+
+After the first deployment, create an admin in a PythonAnywhere console:
+
+```bash
+cd ~/AttendEase && ~/.virtualenvs/attendease/bin/python manage.py createsuperuser
+```
+
+To close expired attendance sessions, add a scheduled task on the **Tasks** tab that runs `~/.virtualenvs/attendease/bin/python ~/AttendEase/manage.py close_expired_sessions`.
+
 ## Checking the installation
 
 ```bash

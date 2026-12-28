@@ -33,9 +33,10 @@ def database_config(env, base_dir, debug):
     provider = env.get("DB_PROVIDER", "").strip().lower() or ("mysql" if env.get("MYSQL_HOST") else "sqlite")
     if provider not in PROVIDERS:
         raise RuntimeError(f"Unknown DB_PROVIDER {provider!r}. Use one of: {', '.join(PROVIDERS)}.")
-    if not debug:
+    # In production SQLite must be chosen explicitly, so a missing setting cannot silently start an empty database.
+    if not debug and env.get("DB_PROVIDER", "").strip().lower() != "sqlite":
         if provider != "mysql" or not env.get("MYSQL_HOST"):
-            raise RuntimeError("Production requires MySQL. Configure MYSQL_HOST and database credentials.")
+            raise RuntimeError("Production requires MYSQL_HOST and database credentials, or an explicit DB_PROVIDER=sqlite.")
         if not env.get("MYSQL_PASSWORD"):
             raise RuntimeError("Production requires MYSQL_PASSWORD from the deployment secret store.")
     return PROVIDERS[provider](env, base_dir)

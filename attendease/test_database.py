@@ -22,12 +22,13 @@ class DatabaseConfigTests(SimpleTestCase):
         with self.assertRaisesMessage(RuntimeError, "Unknown DB_PROVIDER 'postgres'"):
             engine(DB_PROVIDER="postgres")
 
-    def test_production_requires_configured_mysql(self):
+    def test_production_requires_configured_mysql_or_explicit_sqlite(self):
         for env in (
-            {"DB_PROVIDER": "sqlite", "MYSQL_HOST": "db", "MYSQL_PASSWORD": "x"},
+            {},
             {"DB_PROVIDER": "mysql", "MYSQL_PASSWORD": "x"},
             {"DB_PROVIDER": "mysql", "MYSQL_HOST": "db"},
         ):
             with self.subTest(env=env), self.assertRaises(RuntimeError):
                 engine(debug=False, **env)
         self.assertEqual(engine(debug=False, MYSQL_HOST="db", MYSQL_PASSWORD="x"), "mysql")
+        self.assertEqual(engine(debug=False, DB_PROVIDER="sqlite"), "sqlite3")

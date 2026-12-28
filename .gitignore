@@ -1,4 +1,5 @@
 .env
+.env.pythonanywhere
 .venv/
 venv/
 __pycache__/

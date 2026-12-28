@@ -158,6 +158,13 @@ alias down := docker-stop
 [private]
 alias docker-down := docker-stop
 
+# Deploy the current branch to PythonAnywhere, e.g. just deploy -m "Commit message" (commits all changes, then pushes)
+[doc('Commit, push, deploy')]
+[group('deploy')]
+[positional-arguments]
+deploy *args:
+	python scripts/deploy_pythonanywhere.py "$@"
+
 # Create migrations
 [group('database')]
 makemigrations *args:
